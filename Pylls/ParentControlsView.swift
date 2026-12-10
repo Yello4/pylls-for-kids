@@ -361,7 +361,7 @@ struct GrownUpsView: View {
 
             Section("Security") {
                 Toggle("Unlock with a math problem", isOn: $mathUnlock)
-                Text("Grown-ups solve a 7th-grade-and-up problem (like 4x + 9 = 41) instead of typing the PIN. Face ID or Touch ID still works, and your Parent PIN is the backup.")
+                Text("Grown-ups solve a 7th-grade-and-up problem (like 4x + 9 = 41) instead of typing the PIN. Face ID or Touch ID is asked first, and your Parent PIN is the backup.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if let biometric = ParentBiometricOption.available() {

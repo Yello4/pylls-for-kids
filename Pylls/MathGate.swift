@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Grown-ups and older siblings unlock with a math problem instead of a PIN.
-/// Grown-ups: 7th grade and up (equations, negatives, percents, exponents).
+/// Grown-ups: 7th grade and up (equations, negatives, exponents).
 /// Older siblings: 4th grade and up (multi-digit multiplying, dividing, fractions of a number).
 enum MathLevel {
     case grownUp, sibling
@@ -27,7 +27,7 @@ struct MathProblem: Equatable {
     }
 
     private static func grownUp() -> MathProblem {
-        switch Int.random(in: 0..<6) {
+        switch Int.random(in: 0..<5) {
         case 0: // two-step equation
             let x = Int.random(in: 3...15), a = Int.random(in: 3...9), b = Int.random(in: 4...30)
             return MathProblem(question: "Solve for x:  \(a)x + \(b) = \(a * x + b)", answer: x)
@@ -37,11 +37,7 @@ struct MathProblem: Equatable {
         case 2: // integers
             let a = Int.random(in: 4...12), b = Int.random(in: 3...9), c = Int.random(in: 10...60)
             return MathProblem(question: "(−\(a)) × (−\(b)) − \(c) = ?", answer: a * b - c)
-        case 3: // percent
-            let pct = [15, 25, 35, 45, 60, 75].randomElement()!
-            let n = 20 * Int.random(in: 3...20)
-            return MathProblem(question: "What is \(pct)% of \(n)?", answer: pct * n / 100)
-        case 4: // exponents and order of operations
+        case 3: // exponents and order of operations
             let a = Int.random(in: 3...6), b = Int.random(in: 2...9), c = Int.random(in: 2...5)
             return MathProblem(question: "\(a)³ − \(b)² ÷ 1 + \(c) × 4 = ?", answer: a * a * a - b * b + c * 4)
         default: // distributive property

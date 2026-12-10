@@ -21,6 +21,11 @@ struct ParentPINView: View {
 
     @AppStorage(ParentUnlock.mathKey) private var mathMode = true
     @State private var usePINInstead = false
+    /// Face ID / Touch ID comes first; the math problem shows once it's been tried.
+    @State private var biometricTried = false
+    private var biometricFirst: Bool {
+        autoBiometrics && mathMode && biometricEnabled && ParentBiometricOption.available() != nil && !biometricTried
+    }
 
     private var isSettingPIN: Bool { !hasPIN }
     private var showMath: Bool { mathMode && !usePINInstead }
@@ -38,10 +43,16 @@ struct ParentPINView: View {
             Text(title)
                 .font(.title.bold())
                 .multilineTextAlignment(.center)
-            Text("Solve this to continue.")
+            Text(biometricFirst ? "Look at your device to unlock." : "Solve this to continue.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            MathChallengeView(level: .grownUp) { finishUnlock() }
+            if biometricFirst {
+                ProgressView()
+                Button("Solve a math problem instead") { biometricTried = true }
+                    .font(.footnote)
+            } else {
+                MathChallengeView(level: .grownUp) { finishUnlock() }
+            }
             if biometricEnabled, let biometric = ParentBiometricOption.available() {
                 Button {
                     unlockWithBiometrics()
@@ -189,8 +200,10 @@ struct ParentPINView: View {
             case .success:
                 finishUnlock()
             case .usePIN:
+                biometricTried = true
                 message = nil
             case .failed:
+                biometricTried = true
                 message = "Biometric unlock didn’t work. Enter your Parent PIN instead."
             }
         }
