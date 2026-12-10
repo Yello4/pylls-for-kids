@@ -68,7 +68,33 @@ private struct GrownUpsView: View {
     @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
     @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
 
+    @AppStorage(DualScreenSettings.enabledKey) private var dualEnabled = true
+    @AppStorage(DualScreenSettings.leftKey) private var dualLeftRaw = AgeGroup.little.rawValue
+    @AppStorage(DualScreenSettings.rightKey) private var dualRightRaw = AgeGroup.tweens.rawValue
+    @AppStorage(DualScreenSettings.leftNameKey) private var dualLeftName = ""
+    @AppStorage(DualScreenSettings.rightNameKey) private var dualRightName = ""
+
     private var ageGroup: AgeGroup { AgeGroup(rawValue: ageGroupRaw) ?? .default }
+
+    private var dualSection: some View {
+        Section {
+            Toggle("Show two launchers when unfolded", isOn: $dualEnabled)
+            if dualEnabled {
+                Picker("Left side", selection: $dualLeftRaw) {
+                    ForEach(AgeGroup.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                TextField("Left child’s name (optional)", text: $dualLeftName)
+                Picker("Right side", selection: $dualRightRaw) {
+                    ForEach(AgeGroup.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                TextField("Right child’s name (optional)", text: $dualRightName)
+            }
+        } header: {
+            Text("Dual screen")
+        } footer: {
+            Text("On a wide screen, like a foldable iPhone unfolded, an iPad, or a wide Mac window, Pylls shows two launchers side by side, each with its own tiles, Search, books, and Ask Pyll. Folded, it shows one launcher (the age group above). Names left empty use the child’s name.")
+        }
+    }
 
     var body: some View {
         List {
@@ -101,6 +127,8 @@ private struct GrownUpsView: View {
             } footer: {
                 Text(ageGroup.summary + " Switching keeps everything you’ve added; each group has its own Home tiles.")
             }
+
+            dualSection
 
             Section {
                 TextField("Child’s name", text: $childName)

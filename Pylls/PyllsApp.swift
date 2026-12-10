@@ -73,6 +73,15 @@ enum DebugLaunch {
 #endif
     }
 
+    /// `-PyllsForceDual YES` shows two launchers side by side on any screen.
+    static var forceDual: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsForceDual")
+#else
+        false
+#endif
+    }
+
     static var startScreen: String? {
 #if DEBUG
         UserDefaults.standard.string(forKey: "PyllsStartScreen")

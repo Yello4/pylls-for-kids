@@ -148,17 +148,94 @@ struct BrowserDestination: Identifiable {
     let url: URL
 }
 
+enum DualScreenSettings {
+    static let enabledKey = "pylls.dual.enabled.v1"
+    static let leftKey = "pylls.dual.left.v1"
+    static let rightKey = "pylls.dual.right.v1"
+    static let leftNameKey = "pylls.dual.left-name.v1"
+    static let rightNameKey = "pylls.dual.right-name.v1"
+    /// Width (points) at which two launchers fit side by side, e.g. a foldable iPhone
+    /// unfolded, an iPad, or a wide Mac window.
+    static let minimumWidth: CGFloat = 700
+}
+
+/// Home. One launcher normally; on a wide screen (an unfolded foldable iPhone, an iPad,
+/// or a wide Mac window) two independent launchers side by side, one per age group.
 struct HomeView: View {
     @EnvironmentObject private var library: LauncherStore
     @EnvironmentObject private var model: AppModel
-    @StateObject private var opener = LinkOpener()
     @AppStorage(PyllsSettingsKeys.childName) private var childName = PyllsSettingsKeys.defaultChildName
     @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
-    @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
+    @AppStorage(DualScreenSettings.enabledKey) private var dualEnabled = true
+    @AppStorage(DualScreenSettings.leftKey) private var dualLeftRaw = AgeGroup.little.rawValue
+    @AppStorage(DualScreenSettings.rightKey) private var dualRightRaw = AgeGroup.tweens.rawValue
+    @AppStorage(DualScreenSettings.leftNameKey) private var dualLeftName = ""
+    @AppStorage(DualScreenSettings.rightNameKey) private var dualRightName = ""
     @State private var showingGrownUps = false
-    @State private var showingAsk = false
 
     private var ageGroup: AgeGroup { AgeGroup(rawValue: ageGroupRaw) ?? .default }
+
+    var body: some View {
+        GeometryReader { geo in
+            if DebugLaunch.forceDual || (dualEnabled && geo.size.width >= DualScreenSettings.minimumWidth) {
+                HStack(spacing: 0) {
+                    LauncherPane(ageGroup: AgeGroup(rawValue: dualLeftRaw) ?? .little,
+                                 childName: name(dualLeftName), isPrimary: true,
+                                 onGrownUps: { showingGrownUps = true })
+                    Rectangle()
+                        .fill(PyllsTheme.ink.opacity(0.18))
+                        .frame(width: 2)
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                    LauncherPane(ageGroup: AgeGroup(rawValue: dualRightRaw) ?? .tweens,
+                                 childName: name(dualRightName), isPrimary: false,
+                                 onGrownUps: { showingGrownUps = true })
+                }
+            } else {
+                LauncherPane(ageGroup: ageGroup, childName: childName, isPrimary: true,
+                             onGrownUps: { showingGrownUps = true })
+            }
+        }
+        .sheet(isPresented: $showingGrownUps) {
+            GrownUpsSheet()
+                .environmentObject(model)
+                .environmentObject(library)
+        }
+        .onAppear {
+            if DebugLaunch.startScreen == "grownups" { showingGrownUps = true }
+        }
+    }
+
+    private func name(_ sideName: String) -> String {
+        let trimmed = sideName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? childName : trimmed
+    }
+
+    static func greeting(for date: Date, name: String) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let part: String
+        switch hour {
+        case 0..<12: part = "Good morning"
+        case 12..<17: part = "Good afternoon"
+        default: part = "Good evening"
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty ? "\(part)." : "\(part), \(trimmed).").uppercased()
+    }
+}
+
+/// One complete launcher for one age group: its own Home, Search, books, Ask Pyll,
+/// and in-app browser / reader. Two can run side by side.
+struct LauncherPane: View {
+    let ageGroup: AgeGroup
+    let childName: String
+    /// Applies debug start screens (CI screenshots) to this pane.
+    let isPrimary: Bool
+    let onGrownUps: () -> Void
+
+    @StateObject private var opener = LinkOpener()
+    @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
+    @State private var showingAsk = false
 
     var body: some View {
         NavigationStack {
@@ -166,20 +243,20 @@ struct HomeView: View {
                 switch ageGroup {
                 case .little:
                     LittleKidsHome(opener: opener, childName: childName, showLabels: littleLabels,
-                                   onGrownUps: { showingGrownUps = true }, onAsk: { showingAsk = true })
+                                   onGrownUps: onGrownUps, onAsk: { showingAsk = true })
                 case .kids:
                     KidsHome(opener: opener, childName: childName,
-                             onGrownUps: { showingGrownUps = true }, onAsk: { showingAsk = true })
+                             onGrownUps: onGrownUps, onAsk: { showingAsk = true })
                 case .tweens:
                     TweensHome(opener: opener, childName: childName,
-                               onGrownUps: { showingGrownUps = true }, onAsk: { showingAsk = true })
+                               onGrownUps: onGrownUps, onAsk: { showingAsk = true })
                 }
             }
 #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
 #endif
             .navigationDestination(isPresented: $opener.showingSearch) {
-                SearchView(opener: opener) { showingAsk = true }
+                SearchView(opener: opener, ageGroup: ageGroup) { showingAsk = true }
             }
         }
         .sheet(item: $opener.websiteDestination) { destination in
@@ -197,11 +274,6 @@ struct HomeView: View {
         .sheet(isPresented: $showingAsk) {
             AskPyllSheet(simple: ageGroup == .little)
         }
-        .sheet(isPresented: $showingGrownUps) {
-            GrownUpsSheet()
-                .environmentObject(model)
-                .environmentObject(library)
-        }
         .onAppear(perform: applyDebugStartScreen)
         .alert("Can’t open this", isPresented: Binding(
             get: { opener.alertMessage != nil },
@@ -214,10 +286,10 @@ struct HomeView: View {
     }
 
     private func applyDebugStartScreen() {
+        guard isPrimary else { return }
         switch DebugLaunch.startScreen {
         case "search": opener.showingSearch = true
         case "ask": showingAsk = true
-        case "grownups": showingGrownUps = true
 #if DEBUG
         case "reader":
             if let url = DebugSamplePDF.make() {
@@ -226,18 +298,6 @@ struct HomeView: View {
 #endif
         default: break
         }
-    }
-
-    static func greeting(for date: Date, name: String) -> String {
-        let hour = Calendar.current.component(.hour, from: date)
-        let part: String
-        switch hour {
-        case 0..<12: part = "Good morning"
-        case 12..<17: part = "Good afternoon"
-        default: part = "Good evening"
-        }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (trimmed.isEmpty ? "\(part)." : "\(part), \(trimmed).").uppercased()
     }
 }
 

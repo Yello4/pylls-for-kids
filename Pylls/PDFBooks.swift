@@ -1,5 +1,10 @@
 import SwiftUI
 import PDFKit
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 import UniformTypeIdentifiers
 
 /// PDF books a grown-up imported, copied into Application Support/Books.
