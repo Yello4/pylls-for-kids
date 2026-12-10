@@ -1,6 +1,8 @@
 import SwiftUI
 #if os(iOS)
 import SafariServices
+#else
+import AppKit
 #endif
 
 /// Opens shortcuts and books: Pylls' own links (Search), websites (in-app on iOS,
@@ -8,12 +10,58 @@ import SafariServices
 @MainActor
 final class LinkOpener: ObservableObject {
     @Published var websiteDestination: BrowserDestination?
+    @Published var pdfDestination: PDFDestination?
     @Published var showingSearch = false
     @Published var alertMessage: String?
 
     func open(_ shortcut: KidAppShortcut) {
+#if os(macOS)
+        if shortcut.isMacApp {
+            openMacApp(shortcut)
+            return
+        }
+#endif
         open(shortcut.urlString, name: shortcut.name, fallback: shortcut.fallbackURLString)
     }
+
+    /// PDF books open in Pylls' own reader; link books open their link.
+    func open(_ book: KidBook) {
+        if let file = book.localFileName {
+            guard let url = PDFBookStore.url(for: file), FileManager.default.fileExists(atPath: url.path) else {
+                alertMessage = "This book’s file is missing. Ask a grown-up to add it again."
+                return
+            }
+            pdfDestination = PDFDestination(url: url, title: book.title)
+            return
+        }
+        open(book.urlString, name: book.title)
+    }
+
+#if os(macOS)
+    private func openMacApp(_ shortcut: KidAppShortcut) {
+        if KidLock.blocksLeavingApp {
+            alertMessage = "\(shortcut.name) is another app. Ask a grown-up to open it for you."
+            return
+        }
+        var appURL: URL?
+        if let path = shortcut.macAppPath, FileManager.default.fileExists(atPath: path) {
+            appURL = URL(fileURLWithPath: path)
+        } else if let bundleID = shortcut.macBundleID {
+            appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        }
+        guard let appURL else {
+            alertMessage = "\(shortcut.name) isn’t on this Mac anymore. Ask a grown-up to check it in the Grown-ups area."
+            return
+        }
+        NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if error != nil {
+                Task { @MainActor [weak self] in
+                    self?.alertMessage = "Pylls couldn’t open \(shortcut.name)."
+                }
+            }
+        }
+    }
+#endif
 
     /// Opens `urlString`; if it can't be opened (e.g. the app isn't installed),
     /// opens `fallback` instead. On Mac, a fallback is opened directly.
@@ -49,14 +97,13 @@ final class LinkOpener: ObservableObject {
             return
         }
 
-#if os(iOS)
-        if URLLauncher.isWebsite(url) {
+        // Websites open inside Pylls (Safari view on iOS, web view on Mac); App Store
+        // pages go to the App Store app.
+        if URLLauncher.isWebsite(url), url.host?.lowercased() != "apps.apple.com" {
             websiteDestination = BrowserDestination(url: url)
             return
         }
-#endif
 
-        // On macOS, websites open in the default browser through the same call.
         URLLauncher.openAppLink(url) { [weak self] success in
             guard !success else { return }
             if let fallbackURL {
@@ -83,13 +130,11 @@ final class LinkOpener: ObservableObject {
             openInsidePylls(url.absoluteString, name: name, fallback: nil)
             return
         }
-#if os(iOS)
         // App Store pages open in the App Store app; other websites open inside Pylls.
         if URLLauncher.isWebsite(url), url.host?.lowercased() != "apps.apple.com" {
             websiteDestination = BrowserDestination(url: url)
             return
         }
-#endif
         URLLauncher.openAppLink(url) { [weak self] success in
             if !success {
                 self?.alertMessage = "Pylls couldn’t open \(name). Ask a grown-up to check its links in the Grown-ups area."
@@ -108,43 +153,27 @@ struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var opener = LinkOpener()
     @AppStorage(PyllsSettingsKeys.childName) private var childName = PyllsSettingsKeys.defaultChildName
+    @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
+    @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
     @State private var showingGrownUps = false
     @State private var showingAsk = false
 
-    private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
+    private var ageGroup: AgeGroup { AgeGroup(rawValue: ageGroupRaw) ?? .default }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    header
-                    greeting
-
-                    if library.homeShortcuts.isEmpty {
-                        emptyState
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 20) {
-                            ForEach(library.homeShortcuts) { shortcut in
-                                Button {
-                                    opener.open(shortcut)
-                                } label: {
-                                    HomeTile(shortcut: shortcut)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(shortcut.name)
-                            }
-                        }
-                        .frame(maxWidth: 520)
-                    }
+            Group {
+                switch ageGroup {
+                case .little:
+                    LittleKidsHome(opener: opener, childName: childName, showLabels: littleLabels,
+                                   onGrownUps: { showingGrownUps = true }, onAsk: { showingAsk = true })
+                case .kids:
+                    KidsHome(opener: opener, childName: childName,
+                             onGrownUps: { showingGrownUps = true }, onAsk: { showingAsk = true })
+                case .tweens:
+                    TweensHome(opener: opener, childName: childName,
+                               onGrownUps: { showingGrownUps = true }, onAsk: { showingAsk = true })
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .frame(maxWidth: .infinity)
-            }
-            .background(PyllsTheme.cream.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                AskPyllBar { showingAsk = true }
             }
 #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
@@ -156,8 +185,17 @@ struct HomeView: View {
         .sheet(item: $opener.websiteDestination) { destination in
             PyllsBrowserSheet(url: destination.url)
         }
+#if os(iOS)
+        .fullScreenCover(item: $opener.pdfDestination) { destination in
+            PDFReaderView(destination: destination)
+        }
+#else
+        .sheet(item: $opener.pdfDestination) { destination in
+            PDFReaderView(destination: destination)
+        }
+#endif
         .sheet(isPresented: $showingAsk) {
-            AskPyllSheet()
+            AskPyllSheet(simple: ageGroup == .little)
         }
         .sheet(isPresented: $showingGrownUps) {
             GrownUpsSheet()
@@ -184,43 +222,6 @@ struct HomeView: View {
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 8) {
-            PyllLogo()
-                .frame(width: 64, height: 38)
-            Text("PYLLS")
-                .font(.system(size: 34, weight: .light))
-                .tracking(1)
-                .foregroundStyle(PyllsTheme.ink)
-            Spacer()
-            Button {
-                showingGrownUps = true
-            } label: {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 84, height: 84)
-                    .background(PyllsTheme.lockBlue, in: Circle())
-                    .shadow(color: Color(red: 0.55, green: 0.40, blue: 0.95).opacity(0.35), radius: 10, y: 4)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Grown-ups")
-            .accessibilityHint("Opens parent settings, protected by a PIN")
-        }
-    }
-
-    private var greeting: some View {
-        TimelineView(.everyMinute) { context in
-            Text(Self.greeting(for: context.date, name: childName))
-                .font(PyllsTheme.heavy(40))
-                .foregroundStyle(PyllsTheme.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .frame(maxWidth: .infinity)
-        }
-    }
-
     static func greeting(for date: Date, name: String) -> String {
         let hour = Calendar.current.component(.hour, from: date)
         let part: String
@@ -232,8 +233,30 @@ struct HomeView: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trimmed.isEmpty ? "\(part)." : "\(part), \(trimmed).").uppercased()
     }
+}
 
-    private var emptyState: some View {
+/// The lock button that opens the Grown-ups area (PIN / Face ID / Touch ID).
+private struct GrownUpsLockButton: View {
+    var size: CGFloat = 84
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: size, height: size)
+                .background(PyllsTheme.lockBlue, in: Circle())
+                .shadow(color: Color(red: 0.55, green: 0.40, blue: 0.95).opacity(0.35), radius: size * 0.12, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Grown-ups")
+        .accessibilityHint("Opens parent settings, protected by a PIN")
+    }
+}
+
+private struct HomeEmptyState: View {
+    var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "square.grid.2x2.fill")
                 .font(.system(size: 48, weight: .medium))
@@ -247,6 +270,78 @@ struct HomeView: View {
                 .foregroundStyle(Color(white: 0.35))
         }
         .padding(.vertical, 40)
+    }
+}
+
+// MARK: - Kids (5–8): the mockup layout
+
+private struct KidsHome: View {
+    @EnvironmentObject private var library: LauncherStore
+    @ObservedObject var opener: LinkOpener
+    let childName: String
+    let onGrownUps: () -> Void
+    let onAsk: () -> Void
+
+    private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
+
+    var body: some View {
+        let tiles = library.homeShortcuts(for: .kids)
+        ScrollView {
+            VStack(spacing: 22) {
+                header
+                greeting
+
+                if tiles.isEmpty {
+                    HomeEmptyState()
+                } else {
+                    LazyVGrid(columns: columns, spacing: 20) {
+                        ForEach(tiles) { shortcut in
+                            Button {
+                                opener.open(shortcut)
+                            } label: {
+                                HomeTile(shortcut: shortcut)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(shortcut.name)
+                        }
+                    }
+                    .frame(maxWidth: 520)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .background(PyllsTheme.cream.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AskPyllBar(onTap: onAsk)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 8) {
+            PyllLogo()
+                .frame(width: 64, height: 38)
+            Text("PYLLS")
+                .font(.system(size: 34, weight: .light))
+                .tracking(1)
+                .foregroundStyle(PyllsTheme.ink)
+            Spacer()
+            GrownUpsLockButton(action: onGrownUps)
+        }
+    }
+
+    private var greeting: some View {
+        TimelineView(.everyMinute) { context in
+            Text(HomeView.greeting(for: context.date, name: childName))
+                .font(PyllsTheme.heavy(40))
+                .foregroundStyle(PyllsTheme.ink)
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .frame(maxWidth: .infinity)
+        }
     }
 }
 
@@ -266,6 +361,297 @@ private struct HomeTile: View {
                 .frame(minHeight: 44, alignment: .top)
         }
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Little Kids (2–4)
+
+private struct LittleKidsHome: View {
+    @EnvironmentObject private var library: LauncherStore
+    @ObservedObject var opener: LinkOpener
+    let childName: String
+    let showLabels: Bool
+    let onGrownUps: () -> Void
+    let onAsk: () -> Void
+
+    private let columns = [GridItem(.flexible(), spacing: 26), GridItem(.flexible(), spacing: 26)]
+
+    /// At most 4 tiles; no Search (no typing for this age).
+    private var tiles: [KidAppShortcut] {
+        Array(library.homeShortcuts(for: .little).filter { !PyllsLink.isSearch($0.urlString) }.prefix(4))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                HStack(alignment: .center, spacing: 8) {
+                    PyllLogo()
+                        .frame(width: 58, height: 34)
+                    Spacer()
+                    GrownUpsLockButton(size: 64, action: onGrownUps)
+                }
+
+                Text(greeting)
+                    .font(PyllsTheme.heavy(46))
+                    .foregroundStyle(PyllsTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(maxWidth: .infinity)
+
+                if tiles.isEmpty {
+                    HomeEmptyState()
+                } else {
+                    LazyVGrid(columns: columns, spacing: 26) {
+                        ForEach(tiles) { shortcut in
+                            Button {
+                                opener.open(shortcut)
+                            } label: {
+                                VStack(spacing: 10) {
+                                    ShortcutIconView(shortcut: shortcut)
+                                        .frame(maxWidth: 176)
+                                    if showLabels {
+                                        Text(shortcut.name.uppercased())
+                                            .font(PyllsTheme.heavy(21))
+                                            .foregroundStyle(PyllsTheme.ink)
+                                            .multilineTextAlignment(.center)
+                                            .lineLimit(2)
+                                            .minimumScaleFactor(0.7)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(shortcut.name)
+                        }
+                    }
+                    .frame(maxWidth: 520)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .background(
+            LinearGradient(colors: [PyllsTheme.sunny, PyllsTheme.cream], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            TalkToPyllButton(onTap: onAsk)
+        }
+    }
+
+    private var greeting: String {
+        let name = childName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "HI THERE!" : "HI, \(name.uppercased())!"
+    }
+}
+
+/// One big round button that opens Ask Pyll with tap-to-hear questions.
+private struct TalkToPyllButton: View {
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 18) {
+                ZStack {
+                    Circle()
+                        .fill(LinearGradient(colors: [PyllsTheme.pyllTop, PyllsTheme.pyllBottom],
+                                             startPoint: .top, endPoint: .bottom))
+                        .overlay(Circle().stroke(Color.white, lineWidth: 6))
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+                .frame(width: 104, height: 104)
+                Text("TALK TO PYLL")
+                    .font(PyllsTheme.heavy(26))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .background(PyllsTheme.band.ignoresSafeArea(edges: .bottom))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Talk to Pyll")
+    }
+}
+
+// MARK: - Tweens (9–12)
+
+private struct TweensHome: View {
+    @EnvironmentObject private var library: LauncherStore
+    @ObservedObject var opener: LinkOpener
+    let childName: String
+    let onGrownUps: () -> Void
+    let onAsk: () -> Void
+
+    @State private var query = DebugLaunch.searchQuery ?? ""
+
+    private let columns = [GridItem(.adaptive(minimum: 74, maximum: 100), spacing: 14, alignment: .top)]
+
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var apps: [KidAppShortcut] {
+        if term.isEmpty {
+            // The search field replaces the Search tile here.
+            return library.homeShortcuts(for: .tweens).filter { !PyllsLink.isSearch($0.urlString) }
+        }
+        return library.shortcuts.filter { !PyllsLink.isSearch($0.urlString) && $0.name.localizedCaseInsensitiveContains(term) }
+    }
+
+    private var books: [KidBook] {
+        term.isEmpty ? library.books : library.books.filter { $0.title.localizedCaseInsensitiveContains(term) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center, spacing: 6) {
+                    PyllLogo()
+                        .frame(width: 44, height: 26)
+                    Text("PYLLS")
+                        .font(.system(size: 24, weight: .light))
+                        .tracking(1)
+                        .foregroundStyle(PyllsTheme.ink)
+                    Spacer()
+                    GrownUpsLockButton(size: 52, action: onGrownUps)
+                }
+
+                TimelineView(.everyMinute) { context in
+                    Text(Self.greeting(for: context.date, name: childName))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundStyle(PyllsTheme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+
+                searchField
+
+                sectionTitle(term.isEmpty ? "Apps" : "Apps matching “\(term)”")
+                if apps.isEmpty {
+                    Text(term.isEmpty ? "No apps on Home yet. A grown-up can add some." : "No apps match.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color(white: 0.4))
+                } else {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                        ForEach(apps) { shortcut in
+                            Button {
+                                opener.open(shortcut)
+                            } label: {
+                                VStack(spacing: 6) {
+                                    ShortcutIconView(shortcut: shortcut)
+                                        .frame(width: 64, height: 64)
+                                    Text(shortcut.name)
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(PyllsTheme.ink)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: 84)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(shortcut.name)
+                        }
+                    }
+                }
+
+                sectionTitle("Books")
+                    .padding(.top, 6)
+                if books.isEmpty {
+                    Text(term.isEmpty ? "No books yet. A grown-up can add PDFs or links." : "No books match.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color(white: 0.4))
+                } else {
+                    VStack(spacing: 10) {
+                        ForEach(books) { book in
+                            Button {
+                                opener.open(book)
+                            } label: {
+                                HStack(spacing: 14) {
+                                    BookCoverView(book: book)
+                                        .frame(width: 40, height: 60)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(book.title)
+                                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(PyllsTheme.ink)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                        Text(book.isPDF ? "Read in Pylls" : "Open link")
+                                            .font(.caption)
+                                            .foregroundStyle(Color(white: 0.45))
+                                    }
+                                    Spacer()
+                                    Image(systemName: book.isPDF ? "book.fill" : "arrow.up.right")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(PyllsTheme.lockBlue)
+                                }
+                                .padding(12)
+                                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(book.title)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .background(PyllsTheme.cream.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AskPyllBar(onTap: onAsk)
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(PyllsTheme.lockBlue)
+            TextField("", text: $query, prompt: Text("Search apps and books").foregroundColor(Color(white: 0.55)))
+                .textFieldStyle(.plain)
+                .font(.system(size: 17, weight: .medium, design: .rounded))
+                .foregroundStyle(PyllsTheme.ink)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Search apps and books")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color(white: 0.6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .background(Color.white, in: Capsule())
+        .overlay(Capsule().stroke(PyllsTheme.band.opacity(0.35), lineWidth: 1.5))
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 15, weight: .heavy, design: .rounded))
+            .tracking(0.8)
+            .foregroundStyle(PyllsTheme.lockBlue)
+    }
+
+    static func greeting(for date: Date, name: String) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let part = hour < 12 ? "Good morning" : (hour < 17 ? "Good afternoon" : "Good evening")
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? part : "\(part), \(trimmed)"
     }
 }
 

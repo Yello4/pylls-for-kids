@@ -9,6 +9,7 @@ struct GrownUpsSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AgeGroup.chosenKey) private var ageGroupChosen = false
 
     var body: some View {
         NavigationStack {
@@ -17,6 +18,9 @@ struct GrownUpsSheet: View {
                     ParentPINView {
                         model.unlockParentControls()
                     }
+                } else if !ageGroupChosen {
+                    // First setup: right after the Parent PIN is created.
+                    AgeGroupSetupView { ageGroupChosen = true }
                 } else {
                     GrownUpsView()
                 }
@@ -26,6 +30,14 @@ struct GrownUpsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+        .onAppear {
+#if DEBUG
+            if DebugLaunch.screenshotUnlocked {
+                ageGroupChosen = true
+                model.unlockParentControls()
+            }
+#endif
         }
         .onDisappear {
             model.lockParentControls()
@@ -48,10 +60,48 @@ private struct GrownUpsView: View {
     @AppStorage(PyllsSettingsKeys.childName) private var childName = PyllsSettingsKeys.defaultChildName
     @State private var showingAddShortcut = false
     @State private var showingAddBook = false
+    @State private var showingAddApp = false
+    @State private var showingAddPDF = false
+    @State private var showingAddWebsite = false
+    @State private var appSearchQuery = ""
     @AppStorage(KidLock.macKidLockKey) private var macKidLock = true
+    @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
+    @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
+
+    private var ageGroup: AgeGroup { AgeGroup(rawValue: ageGroupRaw) ?? .default }
 
     var body: some View {
         List {
+            Section {
+                addButton("App", detail: appDetail, symbol: "app.badge.fill", color: PyllsTheme.band) {
+                    appSearchQuery = ""
+                    showingAddApp = true
+                }
+                addButton("PDF book", detail: "Import a .pdf; it opens in Pylls’ reader", symbol: "doc.richtext.fill", color: .orange) {
+                    showingAddPDF = true
+                }
+                addButton("Website", detail: "Name + address; opens inside Pylls", symbol: "globe", color: .green) {
+                    showingAddWebsite = true
+                }
+            } header: {
+                Text("Add")
+            }
+
+            Section {
+                Picker("Age group", selection: $ageGroupRaw) {
+                    ForEach(AgeGroup.allCases) { group in
+                        Text("\(group.title) (\(group.ages))").tag(group.rawValue)
+                    }
+                }
+                if ageGroup == .little {
+                    Toggle("Show names under tiles", isOn: $littleLabels)
+                }
+            } header: {
+                Text("Age group")
+            } footer: {
+                Text(ageGroup.summary + " Switching keeps everything you’ve added; each group has its own Home tiles.")
+            }
+
             Section {
                 TextField("Child’s name", text: $childName)
             } header: {
@@ -66,7 +116,7 @@ private struct GrownUpsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(store.shortcuts) { shortcut in
-                        ShortcutRow(shortcut: shortcut) {
+                        ShortcutRow(shortcut: shortcut, ageGroup: ageGroup) {
                             store.remove(shortcut)
                         }
                     }
@@ -80,12 +130,12 @@ private struct GrownUpsView: View {
                 Button {
                     showingAddShortcut = true
                 } label: {
-                    Label("Add Shortcut", systemImage: "plus.circle.fill")
+                    Label("Add Custom Shortcut", systemImage: "plus.circle.fill")
                 }
             } header: {
-                Text("Apps")
+                Text("Apps and websites")
             } footer: {
-                Text("All apps show in Search. Turn on Home to also show one on the Home screen.")
+                Text("All apps show in Search. Home puts one on the \(ageGroup.title) Home screen; other age groups keep their own choices.\(ageGroup == .little ? " Little Kids shows the first 4." : "")")
             }
 
             Section("Books") {
@@ -108,7 +158,12 @@ private struct GrownUpsView: View {
                 Button {
                     showingAddBook = true
                 } label: {
-                    Label("Add Book", systemImage: "book.closed.fill")
+                    Label("Add Link Book", systemImage: "book.closed.fill")
+                }
+                Button {
+                    showingAddPDF = true
+                } label: {
+                    Label("Add PDF Book", systemImage: "doc.richtext")
                 }
             }
 
@@ -156,10 +211,10 @@ private struct GrownUpsView: View {
 
             Section("How shortcuts work") {
 #if os(iOS)
-                Text("App shortcuts use URL schemes and only work when that app is installed and supports the link. iOS doesn’t let Pylls list or launch installed apps by name. Websites and books open inside Pylls. The link pylls://search opens the Search screen.")
+                Text("App shortcuts use URL schemes and only work when that app is installed and supports the link. iOS doesn’t let Pylls list or launch installed apps by name. Websites, link books, and PDF books open inside Pylls. The link pylls://search opens the Search screen.")
                 Text("The Parent PIN protects this area, but iOS won’t let an app require its own PIN when someone presses Home or switches apps. To keep your child in Pylls, use Guided Access (Settings → Accessibility → Guided Access), then triple-click the side button in Pylls and tap Start.")
 #else
-                Text("App shortcuts use URL schemes and open in the matching Mac app when one is installed. Websites and books open in your default browser. The link pylls://search opens the Search screen.")
+                Text("App shortcuts use URL schemes and open in the matching Mac app when one is installed. Websites and link books open inside Pylls; PDF books open in Pylls’ reader. Apps from /Applications launch directly when Kid Lock is off. The link pylls://search opens the Search screen.")
                 Text("Screen Time controls are only available in the iPhone and iPad version of Pylls. On a Mac, use System Settings → Screen Time.")
 #endif
             }
@@ -188,13 +243,76 @@ private struct GrownUpsView: View {
                 store.addBook(book, coverImageData: coverImageData)
             }
         }
+        .sheet(isPresented: $showingAddApp) {
+            AddAppView(initialQuery: appSearchQuery)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showingAddPDF) {
+            AddPDFBookView { book, coverData in
+                store.addBook(book, coverImageData: coverData)
+            }
+        }
+        .sheet(isPresented: $showingAddWebsite) {
+            AddWebsiteView { shortcut, photoData in
+                store.add(shortcut, tileImageData: photoData)
+            }
+        }
+        .onAppear {
+#if DEBUG
+            if let query = DebugLaunch.appSearch, !query.isEmpty, !showingAddApp {
+                appSearchQuery = query
+                Task {
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    showingAddApp = true
+                }
+            }
+#endif
+        }
+    }
+
+    private var appDetail: String {
+#if os(iOS)
+        "Popular kids apps, App Store search, or a custom link"
+#else
+        "Apps on this Mac, App Store search, or a custom link"
+#endif
+    }
+
+    private func addButton(_ title: String, detail: String, symbol: String, color: Color,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 38, height: 38)
+                    .background(color, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).foregroundStyle(Color.primary)
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(color)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(title)")
     }
 }
 
 private struct ShortcutRow: View {
     @EnvironmentObject private var store: LauncherStore
     let shortcut: KidAppShortcut
+    let ageGroup: AgeGroup
     let onRemove: () -> Void
+
+    private var detail: String {
+        if let path = shortcut.macAppPath { return path }
+        return shortcut.urlString
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -202,15 +320,15 @@ private struct ShortcutRow: View {
                 .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(shortcut.name).font(.headline)
-                Text(shortcut.urlString)
+                Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer()
             Toggle("Home", isOn: Binding(
-                get: { shortcut.showOnHome },
-                set: { store.setShowOnHome($0, for: shortcut) }
+                get: { shortcut.isOnHome(for: ageGroup) },
+                set: { store.setOnHome($0, for: shortcut, group: ageGroup) }
             ))
             .fixedSize()
 #if os(macOS)
@@ -237,7 +355,7 @@ private struct BookRow: View {
                 .frame(width: 30, height: 45)
             VStack(alignment: .leading, spacing: 3) {
                 Text(book.title).font(.headline)
-                Text(book.urlString)
+                Text(book.isPDF ? "PDF · opens in Pylls" : book.urlString)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

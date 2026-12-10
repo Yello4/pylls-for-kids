@@ -8,6 +8,8 @@ enum PyllsTheme {
     static let ink = Color(red: 0.05, green: 0.05, blue: 0.07)
     static let pyllTop = Color(red: 0.36, green: 0.69, blue: 0.95)
     static let pyllBottom = Color(red: 0.20, green: 0.55, blue: 0.92)
+    /// Little Kids: a bright, soft yellow that fades into cream.
+    static let sunny = Color(red: 1.0, green: 0.90, blue: 0.55)
 
     /// Heavy rounded uppercase type used for greetings, labels, and headings.
     static func heavy(_ size: CGFloat) -> Font {
@@ -128,10 +130,12 @@ struct AskPyllBar: View {
 
 /// Ask Pyll presented as a sheet, with a close button.
 struct AskPyllSheet: View {
+    /// Little Kids: big tap-to-hear questions instead of typing.
+    var simple: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        AIView()
+        AIView(simple: simple)
             .overlay(alignment: .topTrailing) {
                 Button {
                     dismiss()
@@ -167,6 +171,13 @@ struct ShortcutIconView: View {
                         .scaledToFill()
                         .frame(width: size, height: size)
                         .clipShape(Circle())
+                } else if let path = shortcut.macAppPath, let icon = MacAppIconCache.icon(forPath: path) {
+                    // A Mac app's real icon on a white circle.
+                    Circle().fill(Color.white)
+                    Image(platformImage: icon)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: size * 0.78, height: size * 0.78)
                 } else if let art = BundledArt.image(named: shortcut.assetName) {
                     // Bundled art is the whole circular tile, background included.
                     Image(platformImage: art)
@@ -190,7 +201,7 @@ struct ShortcutIconView: View {
     }
 
     private var shadowColor: Color {
-        if shortcut.tileImageFilename == nil, BundledArt.image(named: shortcut.assetName) != nil {
+        if shortcut.tileImageFilename == nil, shortcut.macAppPath != nil || BundledArt.image(named: shortcut.assetName) != nil {
             return Color.black.opacity(0.15)
         }
         return LauncherPalette.color(at: shortcut.colorIndex).opacity(0.25)
@@ -249,5 +260,17 @@ struct BookCoverView: View {
         }
         .aspectRatio(2.0 / 3.0, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+/// Real icons for Mac apps a grown-up added (nil on iPhone/iPad).
+enum MacAppIconCache {
+    static func icon(forPath path: String) -> PlatformImage? {
+#if os(macOS)
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        return NSWorkspace.shared.icon(forFile: path)
+#else
+        return nil
+#endif
     }
 }

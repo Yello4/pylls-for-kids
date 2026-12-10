@@ -9,6 +9,15 @@ struct PyllsApp: App {
     @StateObject private var appModel = AppModel()
     @StateObject private var launcher = LauncherStore()
 
+    init() {
+#if DEBUG
+        // CI screenshots: `-PyllsAgeGroup little|kids|tweens` picks the Home layout.
+        if let group = DebugLaunch.ageGroup {
+            UserDefaults.standard.set(group.rawValue, forKey: AgeGroup.storageKey)
+        }
+#endif
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -46,6 +55,24 @@ enum DebugLaunch {
 #endif
     }
 
+    /// `-PyllsAgeGroup little|kids|tweens` (CI screenshots).
+    static var ageGroup: AgeGroup? {
+#if DEBUG
+        AgeGroup(rawValue: UserDefaults.standard.string(forKey: "PyllsAgeGroup") ?? "")
+#else
+        nil
+#endif
+    }
+
+    /// `-PyllsScreenshotAppSearch lingokids` opens Grown-ups → Add App with that search.
+    static var appSearch: String? {
+#if DEBUG
+        UserDefaults.standard.string(forKey: "PyllsScreenshotAppSearch")
+#else
+        nil
+#endif
+    }
+
     static var startScreen: String? {
 #if DEBUG
         UserDefaults.standard.string(forKey: "PyllsStartScreen")
@@ -54,3 +81,13 @@ enum DebugLaunch {
 #endif
     }
 }
+
+#if DEBUG
+extension DebugLaunch {
+    /// `-PyllsScreenshotUnlocked YES` skips the parent gate so CI can screenshot the
+    /// Grown-ups area. Compiled into Debug builds only; Release has no such switch.
+    static var screenshotUnlocked: Bool {
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotUnlocked")
+    }
+}
+#endif

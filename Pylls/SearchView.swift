@@ -58,7 +58,7 @@ struct SearchView: View {
                         LazyVGrid(columns: bookColumns, alignment: .leading, spacing: 22) {
                             ForEach(books) { book in
                                 Button {
-                                    opener.open(book.urlString, name: book.title)
+                                    opener.open(book)
                                 } label: {
                                     BookCoverView(book: book)
                                 }

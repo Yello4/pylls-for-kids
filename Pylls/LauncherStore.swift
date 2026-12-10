@@ -19,10 +19,19 @@ struct KidAppShortcut: Identifiable, Codable, Equatable, Sendable {
     /// Opened when the primary link (usually an app's URL scheme) can't be opened,
     /// e.g. the app's website or App Store page. On Mac this is opened directly.
     var fallbackURLString: String? = nil
+    /// Age groups (AgeGroup raw values) whose Home shows this shortcut. nil = every group
+    /// (anything a grown-up adds). Built-in defaults list the groups they belong to.
+    var ageGroups: [String]? = nil
+    /// Mac only: the .app bundle a grown-up picked from /Applications.
+    var macAppPath: String? = nil
+    var macBundleID: String? = nil
+    /// App Store id, when the shortcut was added from the catalog or App Store search.
+    var appStoreID: Int? = nil
 
     init(id: UUID = UUID(), name: String, urlString: String, symbol: String, colorIndex: Int,
          tileImageFilename: String? = nil, assetName: String? = nil, showOnHome: Bool = true,
-         fallbackURLString: String? = nil) {
+         fallbackURLString: String? = nil, ageGroups: [String]? = nil,
+         macAppPath: String? = nil, macBundleID: String? = nil, appStoreID: Int? = nil) {
         self.id = id
         self.name = name
         self.urlString = urlString
@@ -32,10 +41,15 @@ struct KidAppShortcut: Identifiable, Codable, Equatable, Sendable {
         self.assetName = assetName
         self.showOnHome = showOnHome
         self.fallbackURLString = fallbackURLString
+        self.ageGroups = ageGroups
+        self.macAppPath = macAppPath
+        self.macBundleID = macBundleID
+        self.appStoreID = appStoreID
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, urlString, symbol, colorIndex, tileImageFilename, assetName, showOnHome, fallbackURLString
+        case ageGroups, macAppPath, macBundleID, appStoreID
     }
 
     // Tolerates data saved by earlier versions, which had no assetName / showOnHome.
@@ -50,7 +64,18 @@ struct KidAppShortcut: Identifiable, Codable, Equatable, Sendable {
         assetName = try c.decodeIfPresent(String.self, forKey: .assetName)
         showOnHome = try c.decodeIfPresent(Bool.self, forKey: .showOnHome) ?? true
         fallbackURLString = try c.decodeIfPresent(String.self, forKey: .fallbackURLString)
+        ageGroups = try c.decodeIfPresent([String].self, forKey: .ageGroups)
+        macAppPath = try c.decodeIfPresent(String.self, forKey: .macAppPath)
+        macBundleID = try c.decodeIfPresent(String.self, forKey: .macBundleID)
+        appStoreID = try c.decodeIfPresent(Int.self, forKey: .appStoreID)
     }
+
+    /// Whether this shortcut is on Home for `group`.
+    func isOnHome(for group: AgeGroup) -> Bool {
+        showOnHome && (ageGroups?.contains(group.rawValue) ?? true)
+    }
+
+    var isMacApp: Bool { macAppPath != nil || macBundleID != nil }
 }
 
 /// Pictures bundled in Assets.xcassets (from the Pylls mockups).
@@ -139,6 +164,11 @@ struct KidBook: Identifiable, Codable, Equatable, Sendable {
     var coverImageFilename: String? = nil
     /// A cover bundled in the asset catalog.
     var assetName: String? = nil
+    /// A PDF a grown-up imported, stored in Application Support/Books. Opens in the
+    /// in-app reader instead of `urlString`. (Optional, so older saved books still decode.)
+    var localFileName: String? = nil
+
+    var isPDF: Bool { localFileName != nil }
 }
 
 /// Internal links handled by Pylls itself rather than another app.
@@ -161,28 +191,34 @@ final class LauncherStore: ObservableObject {
     private let seededKey = "pylls.defaults-seeded.v1"
     private let booksSeededKey = "pylls.books-seeded.v1"
 
+    /// Defaults for every age group in one list; `ageGroups` says whose Home shows each.
+    /// Little Kids: YouTube Kids, PBS Kids, Lingokids, Games. Kids (the mockup) and Tweens:
+    /// YouTube Kids, PBS Kids, Games, Search.
     nonisolated static let defaultShortcuts: [KidAppShortcut] = [
         KidAppShortcut(name: "YouTube Kids", urlString: "youtubekids://",
                        symbol: "play.rectangle.fill", colorIndex: LauncherPalette.red,
-                       assetName: "tile-youtubekids", fallbackURLString: "https://www.youtubekids.com"),
+                       assetName: "tile-youtubekids", fallbackURLString: "https://www.youtubekids.com",
+                       ageGroups: ["little", "kids", "tweens"], appStoreID: 936971630),
         KidAppShortcut(name: "PBS Kids Go", urlString: "pbskidsvideo://",
                        symbol: "tv.fill", colorIndex: LauncherPalette.royalBlue,
-                       assetName: "tile-pbskids", fallbackURLString: "https://pbskids.org"),
+                       assetName: "tile-pbskids", fallbackURLString: "https://pbskids.org",
+                       ageGroups: ["little", "kids", "tweens"], appStoreID: 435138734),
         KidAppShortcut(name: "Games", urlString: "https://pbskids.org/games",
                        symbol: "die.face.5.fill", colorIndex: LauncherPalette.red,
-                       assetName: "tile-games"),
+                       assetName: "tile-games", ageGroups: ["little", "kids", "tweens"]),
         KidAppShortcut(name: "Search", urlString: PyllsLink.search,
                        symbol: "magnifyingglass", colorIndex: LauncherPalette.searchPurple,
-                       assetName: "tile-search"),
+                       assetName: "tile-search", ageGroups: ["kids", "tweens"]),
         // Lingokids app (bundle id es.monkimun.lingokids); App Store page if it isn't installed.
         KidAppShortcut(name: "Lingokids", urlString: "lingokids://",
                        symbol: "star.fill", colorIndex: 4,
-                       assetName: "app-lingokids", showOnHome: false,
-                       fallbackURLString: "https://apps.apple.com/us/app/lingokids-games-shows/id1002043426"),
+                       assetName: "app-lingokids",
+                       fallbackURLString: "https://apps.apple.com/us/app/lingokids-games-shows/id1002043426",
+                       ageGroups: ["little"], appStoreID: 1002043426),
         KidAppShortcut(name: "Toca Boca World", urlString: "tocaworld://",
                        symbol: "star.fill", colorIndex: 5,
                        assetName: "app-tocaboca", showOnHome: false,
-                       fallbackURLString: "https://tocaboca.com"),
+                       fallbackURLString: "https://tocaboca.com", appStoreID: 1208138685),
         KidAppShortcut(name: "Bluey", urlString: "https://www.bluey.tv",
                        symbol: "star.fill", colorIndex: 0,
                        assetName: "app-bluey", showOnHome: false)
@@ -194,17 +230,81 @@ final class LauncherStore: ObservableObject {
                 colorIndex: 1, assetName: "book-harrypotter")
     ]
 
-    /// Shortcuts shown on the Home grid.
-    var homeShortcuts: [KidAppShortcut] { shortcuts.filter(\.showOnHome) }
+    private let ageGroupsMigratedKey = "pylls.age-groups-migrated.v1"
+
+    /// Shortcuts shown on the Home grid (Kids layout; see `homeShortcuts(for:)`).
+    var homeShortcuts: [KidAppShortcut] { homeShortcuts(for: .kids) }
+
+    func homeShortcuts(for group: AgeGroup) -> [KidAppShortcut] {
+        shortcuts.filter { $0.isOnHome(for: group) }
+    }
+
+    /// Turns a shortcut on or off for one age group's Home, leaving the other groups alone.
+    func setOnHome(_ on: Bool, for shortcut: KidAppShortcut, group: AgeGroup) {
+        guard let index = shortcuts.firstIndex(where: { $0.id == shortcut.id }) else { return }
+        var item = shortcuts[index]
+        if on {
+            if !item.showOnHome {
+                // It was off everywhere: turn it on for this group only.
+                item.showOnHome = true
+                item.ageGroups = [group.rawValue]
+            } else if var groups = item.ageGroups, !groups.contains(group.rawValue) {
+                groups.append(group.rawValue)
+                item.ageGroups = groups
+            }
+        } else {
+            var groups = item.ageGroups ?? AgeGroup.allCases.map(\.rawValue)
+            groups.removeAll { $0 == group.rawValue }
+            item.ageGroups = groups
+        }
+        shortcuts[index] = item
+        persistShortcuts()
+    }
+
+    func replace(_ shortcut: KidAppShortcut) {
+        guard let index = shortcuts.firstIndex(where: { $0.id == shortcut.id }) else { return }
+        shortcuts[index] = shortcut
+        persistShortcuts()
+    }
+
+    /// Earlier versions had no age groups. Tag the built-in defaults they seeded so each
+    /// group gets its own Home, without changing the Kids layout or anything a parent added.
+    private func migrateAgeGroupsIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: ageGroupsMigratedKey) else { return }
+        defaults.set(true, forKey: ageGroupsMigratedKey)
+        var changed = false
+        for template in Self.defaultShortcuts {
+            guard let groups = template.ageGroups,
+                  let index = shortcuts.firstIndex(where: { $0.ageGroups == nil && $0.urlString == template.urlString && $0.name == template.name })
+            else { continue }
+            var item = shortcuts[index]
+            if item.showOnHome {
+                // Already on Home (Kids). Keep it on Kids and add the other default groups.
+                item.ageGroups = groups.contains("kids") ? groups : groups + ["kids"]
+            } else if !groups.contains("kids") {
+                // Off on Kids before; turn it on only for its other default groups.
+                item.showOnHome = true
+                item.ageGroups = groups
+            } else {
+                continue
+            }
+            shortcuts[index] = item
+            changed = true
+        }
+        if changed { persistShortcuts() }
+    }
 
     init() {
         let defaults = UserDefaults.standard
         if let data = defaults.data(forKey: shortcutsKey),
            let saved = try? JSONDecoder().decode([KidAppShortcut].self, from: data) {
             shortcuts = saved
+            migrateAgeGroupsIfNeeded()
         } else if !defaults.bool(forKey: seededKey) {
             shortcuts = Self.defaultShortcuts
             persistShortcuts()
+            defaults.set(true, forKey: ageGroupsMigratedKey)
         }
         defaults.set(true, forKey: seededKey)
 
@@ -269,6 +369,9 @@ final class LauncherStore: ObservableObject {
         books.removeAll { $0.id == book.id }
         if let filename = book.coverImageFilename {
             ShortcutImageStore.delete(named: filename)
+        }
+        if let file = book.localFileName {
+            PDFBookStore.delete(named: file)
         }
         persistBooks()
     }

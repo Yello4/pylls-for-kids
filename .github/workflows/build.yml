@@ -89,17 +89,25 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/Pylls.app
-          xcrun simctl launch "$UDID" com.yello4.pylls
-          sleep 8
-          xcrun simctl io "$UDID" screenshot screenshots/home.png
-          xcrun simctl terminate "$UDID" com.yello4.pylls || true
-          xcrun simctl launch "$UDID" com.yello4.pylls -PyllsStartScreen search
-          sleep 8
-          xcrun simctl io "$UDID" screenshot screenshots/search.png
-          xcrun simctl terminate "$UDID" com.yello4.pylls || true
-          xcrun simctl launch "$UDID" com.yello4.pylls -PyllsStartScreen search -PyllsSearchQuery harry
-          sleep 8
-          xcrun simctl io "$UDID" screenshot screenshots/search-books.png
+          shot() {
+            local name="$1"; shift
+            xcrun simctl terminate "$UDID" com.yello4.pylls || true
+            xcrun simctl launch "$UDID" com.yello4.pylls "$@"
+            sleep "${SHOT_WAIT:-8}"
+            xcrun simctl io "$UDID" screenshot "screenshots/$name.png" || true
+          }
+          shot home -PyllsAgeGroup kids
+          shot search -PyllsAgeGroup kids -PyllsStartScreen search
+          shot search-books -PyllsAgeGroup kids -PyllsStartScreen search -PyllsSearchQuery harry
+          shot 04-little -PyllsAgeGroup little
+          shot 04-kids -PyllsAgeGroup kids
+          shot 04-tweens -PyllsAgeGroup tweens
+          shot 04-ask-little -PyllsAgeGroup little -PyllsStartScreen ask
+          shot 04-add -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES
+          SHOT_WAIT=16 shot 04-appstore -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsScreenshotAppSearch lingokids
+          # Leave the saved age group at the default.
+          shot 04-reset -PyllsAgeGroup kids
+          rm -f screenshots/04-reset.png
           ls -la screenshots
 
       - uses: actions/upload-artifact@v4
