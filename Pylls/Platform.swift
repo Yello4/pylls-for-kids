@@ -67,10 +67,38 @@ enum URLLauncher {
     /// on macOS it uses the default handler for the scheme.
     @MainActor
     static func openAppLink(_ url: URL, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
+        // App Store pages: hand straight to the App Store app (itms-apps:// on iOS,
+        // macappstore:// on Mac) instead of relying on the https link being routed
+        // there. Falls back to the https page if that fails.
+        if let storeURL = appStoreAppURL(for: url) {
+#if os(iOS)
+            UIApplication.shared.open(storeURL, options: [:]) { ok in
+                if ok { completion(true); return }
+                UIApplication.shared.open(url, options: [:], completionHandler: completion)
+            }
+#else
+            completion(NSWorkspace.shared.open(storeURL) || NSWorkspace.shared.open(url))
+#endif
+            return
+        }
 #if os(iOS)
         UIApplication.shared.open(url, options: [:], completionHandler: completion)
 #else
         completion(NSWorkspace.shared.open(url))
 #endif
+    }
+
+    /// apps.apple.com / itunes.apple.com page -> the App Store app's own link.
+    static func appStoreAppURL(for url: URL) -> URL? {
+        guard isWebsite(url),
+              let host = url.host?.lowercased(),
+              host == "apps.apple.com" || host == "itunes.apple.com",
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+#if os(iOS)
+        parts.scheme = "itms-apps"
+#else
+        parts.scheme = "macappstore"
+#endif
+        return parts.url
     }
 }
