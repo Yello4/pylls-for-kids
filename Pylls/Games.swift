@@ -60,6 +60,14 @@ enum GameCatalog {
                     urlString: "tocaworld://", fallbackURLString: appStoreURL(1208138685),
                     appStoreID: 1208138685, symbol: "house.fill", colorIndex: 5,
                     assetName: "app-tocaboca", groups: [.kids, .tweens]),
+        CuratedGame(name: "ABCya", source: "abcya.com",
+                    urlString: "https://www.abcya.com", fallbackURLString: nil,
+                    appStoreID: nil, symbol: "textformat.abc", colorIndex: 2,
+                    groups: [.little, .kids]),
+        CuratedGame(name: "Coolmath Games", source: "coolmathgames.com",
+                    urlString: "https://www.coolmathgames.com", fallbackURLString: nil,
+                    appStoreID: nil, symbol: "function", colorIndex: 1,
+                    groups: [.tweens]),
         // Toca Boca Jr (iTunes lookup: 943869618). No public URL scheme.
         CuratedGame(name: "Toca Boca Jr", source: "Toca Boca app",
                     urlString: appStoreURL(943869618), fallbackURLString: nil,
@@ -303,7 +311,7 @@ struct CuratedGamesView: View {
                         }
                     }
                 } footer: {
-                    Text("From official sources: PBS KIDS, Sesame Street, National Geographic Kids, Toca Boca, and Lingokids.")
+                    Text("From official sources: PBS KIDS, Sesame Street, National Geographic Kids, Toca Boca, Lingokids, ABCya, and Coolmath Games.")
                 }
             }
             .navigationTitle("Curated games")
