@@ -731,7 +731,7 @@ private struct HomeTile: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ShortcutIconView(shortcut: shortcut)
+            ShortcutIconView(shortcut: shortcut, santaHat: true)
                 .frame(maxWidth: 150)
             Text(shortcut.name.uppercased())
                 .font(PyllsTheme.heavy(17))
@@ -791,7 +791,7 @@ private struct LittleKidsHome: View {
                                 opener.open(shortcut)
                             } label: {
                                 VStack(spacing: 10) {
-                                    ShortcutIconView(shortcut: shortcut)
+                                    ShortcutIconView(shortcut: shortcut, santaHat: true)
                                         .frame(maxWidth: 176)
                                     if showLabels {
                                         Text(shortcut.name.uppercased())
@@ -961,7 +961,7 @@ private struct TweensHome: View {
                                 opener.open(shortcut)
                             } label: {
                                 VStack(spacing: 6) {
-                                    ShortcutIconView(shortcut: shortcut)
+                                    ShortcutIconView(shortcut: shortcut, santaHat: true)
                                         .frame(width: 64, height: 64)
                                     Text(shortcut.name)
                                         .font(.system(size: 12, weight: .semibold, design: .rounded))

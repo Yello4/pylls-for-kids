@@ -141,7 +141,7 @@ struct GamesView: View {
                                 opener.openGame(game)
                             } label: {
                                 VStack(spacing: 8) {
-                                    ShortcutIconView(shortcut: game)
+                                    ShortcutIconView(shortcut: game, santaHat: true)
                                         .frame(maxWidth: ageGroup == .tweens ? 96 : 150)
                                     Text(ageGroup == .tweens ? game.name : game.name.uppercased())
                                         .font(ageGroup == .tweens ? Font.system(size: 13, weight: .semibold, design: .rounded) : PyllsTheme.heavy(16))

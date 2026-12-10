@@ -65,6 +65,7 @@ struct KidOptionsButton: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var library: LauncherStore
     @State private var showing = false
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
 
     var body: some View {
         Button { showing = true } label: {
@@ -75,6 +76,16 @@ struct KidOptionsButton: View {
                 .background(LinearGradient(colors: [Color(red: 1.0, green: 0.55, blue: 0.35), Color(red: 0.95, green: 0.35, blue: 0.65)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
                 .shadow(color: Color.pink.opacity(0.35), radius: size * 0.12, y: 4)
+                .overlay(alignment: .topTrailing) {
+                    // The kids' options button keeps its Santa hat during the holiday theme.
+                    if HolidayTheme.isActive(mode: holidayMode) {
+                        SantaHat()
+                            .frame(width: size * 0.52, height: size * 0.40)
+                            .rotationEffect(.degrees(18))
+                            .offset(x: size * 0.10, y: -size * 0.16)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("My options")

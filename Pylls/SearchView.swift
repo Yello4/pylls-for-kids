@@ -79,7 +79,7 @@ struct SearchView: View {
                                 Button {
                                     opener.open(shortcut)
                                 } label: {
-                                    ShortcutIconView(shortcut: shortcut)
+                                    ShortcutIconView(shortcut: shortcut, santaHat: true)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(shortcut.name)

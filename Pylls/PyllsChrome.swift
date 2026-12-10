@@ -171,8 +171,10 @@ struct AskPyllSheet: View {
 /// Circular shortcut icon that fills the frame it is given.
 struct ShortcutIconView: View {
     let shortcut: KidAppShortcut
+    /// Kid-facing screens (Home, Games, Search) pass true; Grown-ups and settings lists don't.
+    var santaHat: Bool = false
     @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
-    private var holidayOn: Bool { HolidayTheme.isActive(mode: holidayMode) }
+    private var holidayOn: Bool { santaHat && HolidayTheme.isActive(mode: holidayMode) }
 
     var body: some View {
         GeometryReader { geo in
