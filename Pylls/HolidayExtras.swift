@@ -50,6 +50,13 @@ struct HolidayData: Codable, Equatable {
     var wishes: [WishItem] = []
     var winterBooks: [String] = []
     var bestTrivia = 0
+    /// A grown-up's own trivia (edited by hand or made with ChatGPT). nil = built-in questions.
+    var customTrivia: [TriviaQuestion]? = nil
+
+    var triviaQuestions: [TriviaQuestion] {
+        let custom = (customTrivia ?? []).filter { !$0.question.isEmpty && $0.answers.count >= 2 }
+        return custom.isEmpty ? HolidayTrivia.questions : custom
+    }
 }
 
 @MainActor
@@ -613,10 +620,11 @@ struct WinterReadingCard: View {
 
 // MARK: - Tweens: Holiday trivia (bundled, offline)
 
-struct TriviaQuestion {
-    let question: String
-    let answers: [String]
-    let correct: Int
+struct TriviaQuestion: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var question: String
+    var answers: [String]
+    var correct: Int
 }
 
 enum HolidayTrivia {
@@ -650,7 +658,7 @@ struct HolidayTriviaView: View {
     @State private var score = 0
     @State private var picked: Int?
 
-    private var questions: [TriviaQuestion] { HolidayTrivia.questions }
+    private var questions: [TriviaQuestion] { store.data.triviaQuestions }
 
     var body: some View {
         HolidayScreen(title: "Holiday Trivia") {
@@ -966,6 +974,14 @@ struct GrownUpsHolidaySections: View {
     @ViewBuilder
     private var sections: some View {
         Section {
+            NavigationLink("Edit trivia questions") { TriviaEditorView() }
+        } header: {
+            Text("Holiday Trivia (Tweens)")
+        } footer: {
+            Text(store.data.customTrivia == nil ? "Using Pylls’ 20 built-in questions." : "Using your \(store.data.triviaQuestions.count) questions.")
+        }
+
+        Section {
             Toggle("Gift mode", isOn: $giftMode)
             Stepper("Winter reading goal: \(readingGoal) book\(readingGoal == 1 ? "" : "s")", value: $readingGoal, in: 1...30)
         } header: {
@@ -1010,5 +1026,135 @@ struct GrownUpsHolidaySections: View {
                 Button("Clear letter", role: .destructive) { store.data.letter = SantaLetter() }
             }
         }
+    }
+}
+
+
+// MARK: - Grown-ups: trivia editor
+
+struct TriviaEditorView: View {
+    @ObservedObject private var store = HolidayStore.shared
+    @State private var topic = "winter holidays"
+    @State private var generating = false
+    @State private var message: String?
+
+    private var questions: Binding<[TriviaQuestion]> {
+        Binding(
+            get: { store.data.customTrivia ?? HolidayTrivia.questions },
+            set: { store.data.customTrivia = $0 }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(questions) { $item in
+                    NavigationLink {
+                        TriviaQuestionEditor(item: $item)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.question.isEmpty ? "New question" : item.question).lineLimit(2)
+                            if item.answers.indices.contains(item.correct) {
+                                Text("Answer: \(item.answers[item.correct])").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .onDelete { offsets in
+                    var list = questions.wrappedValue
+                    list.remove(atOffsets: offsets)
+                    store.data.customTrivia = list
+                }
+                Button("Add a question") {
+                    var list = questions.wrappedValue
+                    list.append(TriviaQuestion(question: "", answers: ["", "", "", ""], correct: 0))
+                    store.data.customTrivia = list
+                }
+            } header: {
+                Text("Questions (\(questions.wrappedValue.count))")
+            } footer: {
+                Text("Tap a question to change it or its answers. Swipe to delete.")
+            }
+
+            Section {
+                if PyllAISettings.isActive {
+                    TextField("Topic, e.g. space, dinosaurs, Hanukkah", text: $topic)
+                    Button {
+                        Task { await generate() }
+                    } label: {
+                        Label(generating ? "Making questions…" : "Make 10 new questions with ChatGPT", systemImage: "sparkles")
+                    }
+                    .disabled(generating || topic.trimmingCharacters(in: .whitespaces).isEmpty)
+                } else {
+                    Text("Turn on Pyll AI with your own OpenAI key (Grown-ups → Pyll AI) to make questions with ChatGPT.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("ChatGPT")
+            } footer: {
+                Text("New questions replace the list. Check them before your child plays; you can edit any of them.")
+            }
+
+            Section {
+                Button("Go back to the built-in questions", role: .destructive) {
+                    store.data.customTrivia = nil
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Trivia Questions")
+    }
+
+    private func generate() async {
+        generating = true
+        message = nil
+        defer { generating = false }
+        do {
+            let made = try await PyllAI.makeTrivia(topic: topic, count: 10)
+            store.data.customTrivia = made
+            message = "Made \(made.count) questions about \(topic)."
+        } catch PyllAIError.unsafe {
+            message = "ChatGPT’s questions didn’t pass the safety check. Try another topic."
+        } catch PyllAIError.badKey {
+            message = "OpenAI didn’t accept the saved key. Check it in Pyll AI."
+        } catch {
+            message = "Couldn’t make questions right now. Check the internet connection and try again."
+        }
+    }
+}
+
+private struct TriviaQuestionEditor: View {
+    @Binding var item: TriviaQuestion
+
+    var body: some View {
+        Form {
+            Section("Question") {
+                TextField("Question", text: $item.question, axis: .vertical)
+            }
+            Section {
+                ForEach(item.answers.indices, id: \.self) { index in
+                    HStack {
+                        Button {
+                            item.correct = index
+                        } label: {
+                            Image(systemName: item.correct == index ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(item.correct == index ? Color.green : Color.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Make answer \(index + 1) the right one")
+                        TextField("Answer \(index + 1)", text: $item.answers[index])
+                    }
+                }
+            } header: {
+                Text("Answers")
+            } footer: {
+                Text("Tap the circle next to the right answer.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Edit Question")
     }
 }

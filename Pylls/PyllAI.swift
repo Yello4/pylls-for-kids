@@ -99,6 +99,42 @@ enum PyllAI {
         return answer
     }
 
+    /// Grown-ups → Trivia: kid-friendly multiple-choice questions on a topic.
+    static func makeTrivia(topic: String, count: Int) async throws -> [TriviaQuestion] {
+        guard let key = PyllKeychain.read() else { throw PyllAIError.noKey }
+        let cleanTopic = String(topic.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        if try await isFlagged(cleanTopic, key: key) { throw PyllAIError.unsafe }
+        let prompt = """
+        Write \(count) multiple-choice trivia questions about "\(cleanTopic)" for children aged 10 to 13. \
+        Kind, factual, nothing scary or violent. Each has exactly 4 short answers and one correct answer. \
+        Reply with JSON only: {"questions":[{"question":"...","answers":["a","b","c","d"],"correct":0}]} where correct is the 0-based index.
+        """
+        let body: [String: Any] = [
+            "model": PyllAISettings.model,
+            "messages": [["role": "user", "content": prompt]],
+            "response_format": ["type": "json_object"],
+            "max_tokens": 1800,
+            "temperature": 0.7
+        ]
+        let data = try await post("https://api.openai.com/v1/chat/completions", body: body, key: key)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = json["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String,
+              let inner = try JSONSerialization.jsonObject(with: Data(content.utf8)) as? [String: Any],
+              let list = inner["questions"] as? [[String: Any]] else { throw PyllAIError.network }
+        let made: [TriviaQuestion] = list.compactMap { entry in
+            guard let question = entry["question"] as? String,
+                  let answers = entry["answers"] as? [String], answers.count == 4,
+                  let correct = entry["correct"] as? Int, answers.indices.contains(correct) else { return nil }
+            return TriviaQuestion(question: question, answers: answers, correct: correct)
+        }
+        guard !made.isEmpty else { throw PyllAIError.network }
+        let allText = made.map { $0.question + " " + $0.answers.joined(separator: " ") }.joined(separator: "\n")
+        if try await isFlagged(allText, key: key) { throw PyllAIError.unsafe }
+        return made
+    }
+
     /// Checks a saved key with one small request (used by Grown-ups → Test).
     static func testKey(_ key: String) async -> Bool {
         do {
