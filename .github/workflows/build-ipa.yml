@@ -1,0 +1,59 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          cat > project.yml <<'EOF'
+          name: Pylls
+          options:
+            bundleIdPrefix: com.yello4
+            deploymentTarget:
+              iOS: "16.0"
+          targets:
+            Pylls:
+              type: application
+              platform: iOS
+              sources: [Pylls]
+              info:
+                path: Pylls/Info.plist
+              entitlements:
+                path: Pylls/Pylls.entitlements
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.yello4.pylls
+                  ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+                  TARGETED_DEVICE_FAMILY: "1,2"
+          EOF
+          xcodegen generate
+
+      - name: Build (no signing)
+        run: |
+          xcodebuild -project Pylls.xcodeproj -scheme Pylls \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Pylls.app Payload/
+          zip -qr Pylls.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pylls-ipa
+          path: Pylls.ipa
