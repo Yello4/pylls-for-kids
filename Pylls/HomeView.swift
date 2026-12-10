@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 #if os(iOS)
 import SafariServices
 #else
@@ -12,9 +13,26 @@ final class LinkOpener: ObservableObject {
     @Published var websiteDestination: BrowserDestination?
     @Published var pdfDestination: PDFDestination?
     @Published var showingSearch = false
+    @Published var showingGames = false
+    @Published var showingLearn = false
+    @Published var showingStickers = false
+    /// The launcher's age group (for the activity log and requests).
+    var ageGroup: AgeGroup = .kids
+    /// What the child last tried to open, for "Ask a grown-up".
+    var lastOpenedName: String?
+
+    private func log(_ name: String) {
+        lastOpenedName = name
+        KidRulesStore.shared.logOpen(name, group: ageGroup)
+    }
     @Published var alertMessage: String?
 
     func open(_ shortcut: KidAppShortcut) {
+        if PyllsLink.isGames(shortcut.urlString) {
+            showingGames = true
+            return
+        }
+        if !PyllsLink.isSearch(shortcut.urlString) { log(shortcut.name) }
 #if os(macOS)
         if shortcut.isMacApp {
             openMacApp(shortcut)
@@ -24,8 +42,51 @@ final class LinkOpener: ObservableObject {
         open(shortcut.urlString, name: shortcut.name, fallback: shortcut.fallbackURLString)
     }
 
+    /// Games: web games open in Pylls' in-app web view. App games launch through their
+    /// URL scheme; if the app isn't installed (or can't be left, e.g. Guided Access,
+    /// Kid Lock, or on Mac), the game's fallback (App Store page or website) opens
+    /// inside Pylls' in-app web view.
+    func openGame(_ game: KidAppShortcut) {
+        log("Game: \(game.name)")
+        let trimmed = game.urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = game.fallbackURLString
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : URL(string: $0) }
+        guard let primary = URL(string: trimmed) else {
+            showGameFallback(fallback, name: game.name)
+            return
+        }
+        if URLLauncher.isWebsite(primary) {
+            websiteDestination = BrowserDestination(url: primary)
+            return
+        }
+#if os(macOS)
+        showGameFallback(fallback, name: game.name)
+#else
+        if KidLock.blocksLeavingApp {
+            showGameFallback(fallback, name: game.name)
+            return
+        }
+        let name = game.name
+        URLLauncher.openAppLink(primary) { [weak self] success in
+            guard !success else { return }
+            self?.showGameFallback(fallback, name: name)
+        }
+#endif
+    }
+
+    private func showGameFallback(_ fallback: URL?, name: String) {
+        if let fallback, URLLauncher.isWebsite(fallback) {
+            websiteDestination = BrowserDestination(url: fallback)
+        } else {
+            alertMessage = "\(name) isn’t on this device. Ask a grown-up to check it in the Grown-ups area."
+        }
+    }
+
     /// PDF books open in Pylls' own reader; link books open their link.
     func open(_ book: KidBook) {
+        log("Book: \(book.title)")
+        KidRulesStore.shared.recordReading()
         if let file = book.localFileName {
             guard let url = PDFBookStore.url(for: file), FileManager.default.fileExists(atPath: url.path) else {
                 alertMessage = "This book’s file is missing. Ask a grown-up to add it again."
@@ -234,8 +295,24 @@ struct LauncherPane: View {
     let onGrownUps: () -> Void
 
     @StateObject private var opener = LinkOpener()
+    @ObservedObject private var rules = KidRulesStore.shared
     @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
     @State private var showingAsk = false
+    @State private var now = Date()
+    @Environment(\.scenePhase) private var scenePhase
+
+    private static let tick: TimeInterval = 15
+    private let timer = Timer.publish(every: LauncherPane.tick, on: .main, in: .common).autoconnect()
+
+    private var remaining: Int? {
+#if DEBUG
+        if DebugLaunch.screenshotTimesUp && isPrimary { return 0 }
+#endif
+        return rules.remainingSeconds(for: ageGroup)
+    }
+
+    private var isBedtime: Bool { rules.isBedtime(for: ageGroup, at: now) }
+    private var isTimesUp: Bool { remaining == 0 }
 
     var body: some View {
         NavigationStack {
@@ -258,9 +335,27 @@ struct LauncherPane: View {
             .navigationDestination(isPresented: $opener.showingSearch) {
                 SearchView(opener: opener, ageGroup: ageGroup) { showingAsk = true }
             }
+            .navigationDestination(isPresented: $opener.showingGames) {
+                GamesView(opener: opener, ageGroup: ageGroup)
+            }
+            .navigationDestination(isPresented: $opener.showingLearn) {
+                LearnView()
+            }
+            .navigationDestination(isPresented: $opener.showingStickers) {
+                StickerChartView()
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let remaining, remaining > 0 {
+                    TimeLeftChip(seconds: remaining)
+                }
+            }
         }
         .sheet(item: $opener.websiteDestination) { destination in
-            PyllsBrowserSheet(url: destination.url)
+            if let domains = rules.allowedDomains(for: ageGroup) {
+                FilteredBrowserView(url: destination.url, allowedDomains: domains, group: ageGroup)
+            } else {
+                PyllsBrowserSheet(url: destination.url)
+            }
         }
 #if os(iOS)
         .fullScreenCover(item: $opener.pdfDestination) { destination in
@@ -274,15 +369,62 @@ struct LauncherPane: View {
         .sheet(isPresented: $showingAsk) {
             AskPyllSheet(simple: ageGroup == .little)
         }
-        .onAppear(perform: applyDebugStartScreen)
+        .overlay {
+            if isBedtime {
+                BedtimeView(group: ageGroup, onGrownUps: onGrownUps)
+            } else if isTimesUp {
+                TimesUpView(group: ageGroup)
+            }
+        }
+        .onAppear {
+            opener.ageGroup = ageGroup
+            applyDebugStartScreen()
+        }
+        .onChange(of: ageGroup) { opener.ageGroup = $0 }
+        .onReceive(timer) { date in
+            now = date
+            if isBedtime || isTimesUp {
+                if opener.websiteDestination != nil || opener.pdfDestination != nil { closeEverything() }
+                return
+            }
+            guard scenePhase == .active else { return }
+            rules.addUsage(seconds: Int(Self.tick), for: ageGroup)
+            if isTimesUp { closeEverything() }
+        }
+        .onChange(of: opener.websiteDestination?.id) { id in
+            if id == nil { rules.endActivity() }
+        }
+        .onChange(of: opener.pdfDestination?.id) { id in
+            if id == nil { rules.endActivity() }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active, opener.websiteDestination == nil, opener.pdfDestination == nil {
+                rules.endActivity()
+            }
+        }
         .alert("Can’t open this", isPresented: Binding(
             get: { opener.alertMessage != nil },
             set: { if !$0 { opener.alertMessage = nil } }
         )) {
+            Button("Ask a grown-up") {
+                rules.addRequest("Open \(opener.lastOpenedName ?? "an app")", group: ageGroup)
+                opener.alertMessage = nil
+            }
             Button("OK", role: .cancel) { opener.alertMessage = nil }
         } message: {
             Text(opener.alertMessage ?? "")
         }
+    }
+
+    private func closeEverything() {
+        opener.websiteDestination = nil
+        opener.pdfDestination = nil
+        opener.showingSearch = false
+        opener.showingGames = false
+        opener.showingLearn = false
+        opener.showingStickers = false
+        showingAsk = false
+        rules.endActivity()
     }
 
     private func applyDebugStartScreen() {
@@ -290,6 +432,9 @@ struct LauncherPane: View {
         switch DebugLaunch.startScreen {
         case "search": opener.showingSearch = true
         case "ask": showingAsk = true
+        case "games": opener.showingGames = true
+        case "learn": opener.showingLearn = true
+        case "stars": opener.showingStickers = true
 #if DEBUG
         case "reader":
             if let url = DebugSamplePDF.make() {
@@ -305,6 +450,7 @@ struct LauncherPane: View {
 private struct GrownUpsLockButton: View {
     var size: CGFloat = 84
     let action: () -> Void
+    @ObservedObject private var rules = KidRulesStore.shared
 
     var body: some View {
         Button(action: action) {
@@ -314,6 +460,17 @@ private struct GrownUpsLockButton: View {
                 .frame(width: size, height: size)
                 .background(PyllsTheme.lockBlue, in: Circle())
                 .shadow(color: Color(red: 0.55, green: 0.40, blue: 0.95).opacity(0.35), radius: size * 0.12, y: 4)
+                .overlay(alignment: .topTrailing) {
+                    if !rules.data.requests.isEmpty {
+                        Text("\(rules.data.requests.count)")
+                            .font(.system(size: max(12, size * 0.2), weight: .heavy, design: .rounded))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: size * 0.32, minHeight: size * 0.32)
+                            .background(Color.red, in: Capsule())
+                            .accessibilityLabel("\(rules.data.requests.count) requests for a grown-up")
+                    }
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Grown-ups")
@@ -347,6 +504,7 @@ private struct KidsHome: View {
     let childName: String
     let onGrownUps: () -> Void
     let onAsk: () -> Void
+    @AppStorage(KidFeatureKeys.starsTile) private var starsTile = true
 
     private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
 
@@ -372,6 +530,10 @@ private struct KidsHome: View {
                         }
                     }
                     .frame(maxWidth: 520)
+                }
+
+                if starsTile {
+                    StarsTile { opener.showingStickers = true }
                 }
             }
             .padding(.horizontal, 22)
@@ -440,6 +602,8 @@ private struct LittleKidsHome: View {
     let onGrownUps: () -> Void
     let onAsk: () -> Void
 
+    @AppStorage(KidFeatureKeys.learnTile) private var learnTile = true
+
     private let columns = [GridItem(.flexible(), spacing: 26), GridItem(.flexible(), spacing: 26)]
 
     /// At most 4 tiles; no Search (no typing for this age).
@@ -491,6 +655,13 @@ private struct LittleKidsHome: View {
                         }
                     }
                     .frame(maxWidth: 520)
+                }
+
+                if learnTile {
+                    LearnTile {
+                        KidRulesStore.shared.logOpen("Learn", group: .little)
+                        opener.showingLearn = true
+                    }
                 }
             }
             .padding(.horizontal, 24)
@@ -557,17 +728,24 @@ private struct TweensHome: View {
     let onAsk: () -> Void
 
     @State private var query = DebugLaunch.searchQuery ?? ""
+    @ObservedObject private var rules = KidRulesStore.shared
 
     private let columns = [GridItem(.adaptive(minimum: 74, maximum: 100), spacing: 14, alignment: .top)]
+
+    private var homework: Bool { rules.isHomeworkTime() }
 
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var apps: [KidAppShortcut] {
+        let list: [KidAppShortcut]
         if term.isEmpty {
             // The search field replaces the Search tile here.
-            return library.homeShortcuts(for: .tweens).filter { !PyllsLink.isSearch($0.urlString) }
+            list = library.homeShortcuts(for: .tweens).filter { !PyllsLink.isSearch($0.urlString) }
+        } else {
+            list = library.shortcuts.filter { !PyllsLink.isSearch($0.urlString) && $0.name.localizedCaseInsensitiveContains(term) }
         }
-        return library.shortcuts.filter { !PyllsLink.isSearch($0.urlString) && $0.name.localizedCaseInsensitiveContains(term) }
+        // Homework mode: only tiles a grown-up marked Learning.
+        return homework ? list.filter { $0.isLearning == true } : list
     }
 
     private var books: [KidBook] {
@@ -598,6 +776,15 @@ private struct TweensHome: View {
                 }
 
                 searchField
+
+                if homework {
+                    Label("Homework time: learning apps only", systemImage: "graduationcap.fill")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Color(red: 0.36, green: 0.65, blue: 0.30), in: Capsule())
+                }
 
                 sectionTitle(term.isEmpty ? "Apps" : "Apps matching “\(term)”")
                 if apps.isEmpty {

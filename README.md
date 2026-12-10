@@ -38,3 +38,12 @@ Set your own signing team before running on a device. GitHub Actions (`.github/w
 ## AI assistant
 
 The starter assistant is local and limited. Before a public release, connect it to a moderated, kid-focused backend. Never place a secret API key directly in the app; keep it on a server and authenticate requests with Sign in with Apple or a parent account.
+
+## Games, rules, and learning (v1.0)
+
+- **Games** tile opens a big-icon Games screen per age group. Web games open in Pylls' in-app web view; app games launch by URL scheme and fall back to their App Store page inside Pylls. Grown-ups → Games: add (curated list, App Store games search limited to genre 6014, or a web game), remove, and reorder per age group. Curated defaults come from PBS KIDS, Sesame Street, National Geographic Kids, Toca Boca, and Lingokids.
+- **Screen time & bedtime** per age group: a daily limit with a countdown chip and a "Time's up!" screen that needs the parent gate to add time; quiet hours show a sleep screen.
+- **Activity log** (on device only) and **Ask a grown-up** requests, shown as a badge on the lock button and in Grown-ups.
+- **Little Kids:** offline Learn tile (ABC, 123, Colors, Animals) spoken with AVSpeechSynthesizer.
+- **Kids:** sticker chart (a grown-up awards stars) and a reading streak.
+- **Tweens:** homework mode (only tiles marked Learning during set hours) and an approved-websites list enforced by the in-app web view.

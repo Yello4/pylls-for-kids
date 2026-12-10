@@ -27,11 +27,13 @@ struct KidAppShortcut: Identifiable, Codable, Equatable, Sendable {
     var macBundleID: String? = nil
     /// App Store id, when the shortcut was added from the catalog or App Store search.
     var appStoreID: Int? = nil
+    /// Tweens homework mode shows only tiles marked Learning.
+    var isLearning: Bool? = nil
 
     init(id: UUID = UUID(), name: String, urlString: String, symbol: String, colorIndex: Int,
          tileImageFilename: String? = nil, assetName: String? = nil, showOnHome: Bool = true,
          fallbackURLString: String? = nil, ageGroups: [String]? = nil,
-         macAppPath: String? = nil, macBundleID: String? = nil, appStoreID: Int? = nil) {
+         macAppPath: String? = nil, macBundleID: String? = nil, appStoreID: Int? = nil, isLearning: Bool? = nil) {
         self.id = id
         self.name = name
         self.urlString = urlString
@@ -45,11 +47,12 @@ struct KidAppShortcut: Identifiable, Codable, Equatable, Sendable {
         self.macAppPath = macAppPath
         self.macBundleID = macBundleID
         self.appStoreID = appStoreID
+        self.isLearning = isLearning
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, urlString, symbol, colorIndex, tileImageFilename, assetName, showOnHome, fallbackURLString
-        case ageGroups, macAppPath, macBundleID, appStoreID
+        case ageGroups, macAppPath, macBundleID, appStoreID, isLearning
     }
 
     // Tolerates data saved by earlier versions, which had no assetName / showOnHome.
@@ -68,6 +71,7 @@ struct KidAppShortcut: Identifiable, Codable, Equatable, Sendable {
         macAppPath = try c.decodeIfPresent(String.self, forKey: .macAppPath)
         macBundleID = try c.decodeIfPresent(String.self, forKey: .macBundleID)
         appStoreID = try c.decodeIfPresent(Int.self, forKey: .appStoreID)
+        isLearning = try c.decodeIfPresent(Bool.self, forKey: .isLearning)
     }
 
     /// Whether this shortcut is on Home for `group`.
@@ -180,9 +184,14 @@ struct KidBook: Identifiable, Codable, Equatable, Sendable {
 /// Internal links handled by Pylls itself rather than another app.
 enum PyllsLink {
     static let search = "pylls://search"
+    static let games = "pylls://games"
 
     static func isSearch(_ urlString: String) -> Bool {
         urlString.lowercased().hasPrefix(search)
+    }
+
+    static func isGames(_ urlString: String) -> Bool {
+        urlString.lowercased().hasPrefix(games)
     }
 }
 
@@ -191,6 +200,9 @@ enum PyllsLink {
 final class LauncherStore: ObservableObject {
     @Published private(set) var shortcuts: [KidAppShortcut] = []
     @Published private(set) var books: [KidBook] = []
+    /// Each age group's Games screen, in order. Keyed by AgeGroup raw value.
+    @Published private(set) var gamesByGroup: [String: [KidAppShortcut]] = [:]
+    private let gamesKey = "pylls.games.v1"
 
     private let shortcutsKey = "pylls.shortcuts.v1"
     private let booksKey = "pylls.books.v1"
@@ -209,7 +221,7 @@ final class LauncherStore: ObservableObject {
                        symbol: "tv.fill", colorIndex: LauncherPalette.royalBlue,
                        assetName: "tile-pbskids", fallbackURLString: "https://pbskids.org",
                        ageGroups: ["little", "kids", "tweens"], appStoreID: 435138734),
-        KidAppShortcut(name: "Games", urlString: "https://pbskids.org/games",
+        KidAppShortcut(name: "Games", urlString: PyllsLink.games,
                        symbol: "die.face.5.fill", colorIndex: LauncherPalette.red,
                        assetName: "tile-games", ageGroups: ["little", "kids", "tweens"]),
         KidAppShortcut(name: "Search", urlString: PyllsLink.search,
@@ -318,6 +330,25 @@ final class LauncherStore: ObservableObject {
         }
         defaults.set(true, forKey: seededKey)
 
+        // The built-in Games tile used to open pbskids.org/games; it now opens Pylls' Games screen.
+        if !defaults.bool(forKey: "pylls.games-tile-migrated.v1") {
+            defaults.set(true, forKey: "pylls.games-tile-migrated.v1")
+            var changed = false
+            for index in shortcuts.indices where shortcuts[index].assetName == "tile-games" && shortcuts[index].urlString == "https://pbskids.org/games" {
+                shortcuts[index].urlString = PyllsLink.games
+                changed = true
+            }
+            if changed { persistShortcuts() }
+        }
+
+        if let data = defaults.data(forKey: gamesKey),
+           let saved = try? JSONDecoder().decode([String: [KidAppShortcut]].self, from: data) {
+            gamesByGroup = saved
+        } else {
+            gamesByGroup = GameCatalog.defaultGames()
+            persistGames()
+        }
+
         if let data = defaults.data(forKey: booksKey),
            let saved = try? JSONDecoder().decode([KidBook].self, from: data) {
             books = saved
@@ -397,6 +428,48 @@ final class LauncherStore: ObservableObject {
     func moveBooks(fromOffsets source: IndexSet, toOffset destination: Int) {
         books.move(fromOffsets: source, toOffset: destination)
         persistBooks()
+    }
+
+    // MARK: Games (per age group)
+
+    func games(for group: AgeGroup) -> [KidAppShortcut] {
+        gamesByGroup[group.rawValue] ?? []
+    }
+
+    func hasGame(named name: String, urlString: String, in group: AgeGroup) -> Bool {
+        games(for: group).contains { $0.urlString == urlString || $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    func addGame(_ game: KidAppShortcut, to group: AgeGroup) {
+        var list = games(for: group)
+        list.append(game)
+        gamesByGroup[group.rawValue] = list
+        persistGames()
+    }
+
+    func removeGame(_ game: KidAppShortcut, from group: AgeGroup) {
+        var list = games(for: group)
+        list.removeAll { $0.id == game.id }
+        gamesByGroup[group.rawValue] = list
+        // Delete a cached icon only when no other group still uses it.
+        if let file = game.tileImageFilename,
+           !gamesByGroup.values.joined().contains(where: { $0.tileImageFilename == file }),
+           !shortcuts.contains(where: { $0.tileImageFilename == file }) {
+            ShortcutImageStore.delete(named: file)
+        }
+        persistGames()
+    }
+
+    func moveGames(in group: AgeGroup, fromOffsets source: IndexSet, toOffset destination: Int) {
+        var list = games(for: group)
+        list.move(fromOffsets: source, toOffset: destination)
+        gamesByGroup[group.rawValue] = list
+        persistGames()
+    }
+
+    private func persistGames() {
+        guard let data = try? JSONEncoder().encode(gamesByGroup) else { return }
+        UserDefaults.standard.set(data, forKey: gamesKey)
     }
 
     // MARK: Persistence

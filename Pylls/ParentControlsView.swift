@@ -64,6 +64,9 @@ private struct GrownUpsView: View {
     @State private var showingAddPDF = false
     @State private var showingAddWebsite = false
     @State private var appSearchQuery = ""
+    @State private var gamesManagerGroup: AgeGroup?
+    @ObservedObject private var rules = KidRulesStore.shared
+    @AppStorage(KidFeatureKeys.learnTile) private var learnTile = true
     @AppStorage(KidLock.macKidLockKey) private var macKidLock = true
     @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
     @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
@@ -96,6 +99,104 @@ private struct GrownUpsView: View {
         }
     }
 
+    @ViewBuilder
+    private var familySections: some View {
+            if !rules.data.requests.isEmpty {
+                Section {
+                    ForEach(rules.data.requests) { request in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(request.text).font(.headline)
+                                Text("\(AgeGroup(rawValue: request.group)?.title ?? request.group) · \(request.date.formatted(date: .omitted, time: .shortened))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if request.text == "More screen time", let group = AgeGroup(rawValue: request.group) {
+                                Button("+15 min") {
+                                    rules.extend(minutes: 15, for: group)
+                                    rules.removeRequest(request)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            Button("Done") { rules.removeRequest(request) }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                    Button("Clear all requests", role: .destructive) { rules.clearRequests() }
+                } header: {
+                    HStack(spacing: 6) {
+                        Text("Asked a grown-up")
+                        Text("\(rules.data.requests.count)")
+                            .font(.caption.weight(.heavy))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Color.red, in: Capsule())
+                    }
+                }
+            }
+
+            Section {
+                ForEach(AgeGroup.allCases) { group in
+                    NavigationLink {
+                        GamesManagerView(group: group).environmentObject(store)
+                    } label: {
+                        HStack {
+                            Label("\(group.title) games", systemImage: "gamecontroller.fill")
+                            Spacer()
+                            Text("\(store.games(for: group).count)").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("Games")
+            } footer: {
+                Text("The Games tile opens a Games screen for each age group. Add, remove, and reorder its games here.")
+            }
+
+            Section {
+                NavigationLink {
+                    ScreenTimeSettingsView(group: ageGroup)
+                } label: {
+                    Label("Screen time & bedtime", systemImage: "hourglass")
+                }
+                NavigationLink {
+                    ActivityLogView()
+                } label: {
+                    Label("Activity log", systemImage: "list.bullet.rectangle")
+                }
+                Toggle(isOn: $learnTile) {
+                    Label("Learn tile (Little Kids)", systemImage: "textformat.abc")
+                }
+                NavigationLink {
+                    StickerSettingsView()
+                } label: {
+                    HStack {
+                        Label("Stars & reading (Kids)", systemImage: "star.fill")
+                        Spacer()
+                        Text("\(rules.data.stars) ★").foregroundStyle(.secondary)
+                    }
+                }
+                NavigationLink {
+                    HomeworkSettingsView().environmentObject(store)
+                } label: {
+                    Label("Homework mode (Tweens)", systemImage: "graduationcap.fill")
+                }
+                NavigationLink {
+                    ApprovedSitesView()
+                } label: {
+                    HStack {
+                        Label("Approved websites (Tweens)", systemImage: "checkmark.shield.fill")
+                        Spacer()
+                        Text(rules.data.approvedSitesEnabled ? "On" : "Off").foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Kids’ rules")
+            } footer: {
+                Text("Everything here is stored only on this device.")
+            }
+    }
+
     var body: some View {
         List {
             Section {
@@ -109,9 +210,14 @@ private struct GrownUpsView: View {
                 addButton("Website", detail: "Name + address; opens inside Pylls", symbol: "globe", color: .green) {
                     showingAddWebsite = true
                 }
+                addButton("Game", detail: "Curated, App Store games, or a web game", symbol: "gamecontroller.fill", color: .red) {
+                    gamesManagerGroup = ageGroup
+                }
             } header: {
                 Text("Add")
             }
+
+            familySections
 
             Section {
                 Picker("Age group", selection: $ageGroupRaw) {
@@ -216,12 +322,6 @@ private struct GrownUpsView: View {
             }
 #endif
 
-            Section("Settings") {
-                NavigationLink("Parental settings") {
-                    ParentalSettingsView()
-                }
-            }
-
             Section("Security") {
                 if let biometric = ParentBiometricOption.available() {
                     Toggle("Use \(biometric.name) for the Grown-ups area", isOn: $biometricEnabled)
@@ -261,6 +361,12 @@ private struct GrownUpsView: View {
             }
         }
 #endif
+        .navigationDestination(isPresented: Binding(
+            get: { gamesManagerGroup != nil },
+            set: { if !$0 { gamesManagerGroup = nil } }
+        )) {
+            GamesManagerView(group: gamesManagerGroup ?? ageGroup).environmentObject(store)
+        }
         .sheet(isPresented: $showingAddShortcut) {
             AddShortcutView { shortcut, tileImageData in
                 store.add(shortcut, tileImageData: tileImageData)
@@ -287,6 +393,12 @@ private struct GrownUpsView: View {
         }
         .onAppear {
 #if DEBUG
+            if let group = DebugLaunch.screenshotGamesManager, gamesManagerGroup == nil {
+                Task {
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    gamesManagerGroup = group
+                }
+            }
             if let query = DebugLaunch.appSearch, !query.isEmpty, !showingAddApp {
                 appSearchQuery = query
                 Task {

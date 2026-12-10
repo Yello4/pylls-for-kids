@@ -88,6 +88,14 @@ struct AppStoreResult: Identifiable, Decodable, Hashable, Sendable {
     let artworkUrl100: String?
     let artworkUrl60: String?
     let contentAdvisoryRating: String?
+    let primaryGenreId: Int?
+    let genreIds: [String]?
+
+    /// App Store "Games" genre.
+    static let gamesGenreID = 6014
+    var isGame: Bool {
+        primaryGenreId == Self.gamesGenreID || (genreIds ?? []).contains(String(Self.gamesGenreID))
+    }
 
     var id: Int { trackId }
     var artworkURL: URL? {
@@ -102,7 +110,12 @@ struct AppStoreResult: Identifiable, Decodable, Hashable, Sendable {
 enum AppStoreSearch {
     private struct Response: Decodable { let results: [AppStoreResult] }
 
-    static func search(_ term: String) async throws -> [AppStoreResult] {
+    /// Games only (App Store genre 6014).
+    static func searchGames(_ term: String) async throws -> [AppStoreResult] {
+        try await search(term, genreID: AppStoreResult.gamesGenreID).filter(\.isGame)
+    }
+
+    static func search(_ term: String, genreID: Int? = nil) async throws -> [AppStoreResult] {
 #if os(iOS)
         let entity = "software"
 #else
@@ -115,6 +128,9 @@ enum AppStoreSearch {
             URLQueryItem(name: "country", value: "us"),
             URLQueryItem(name: "limit", value: "25")
         ]
+        if let genreID {
+            components.queryItems?.append(URLQueryItem(name: "genreId", value: String(genreID)))
+        }
         let (data, _) = try await URLSession.shared.data(from: components.url!)
         return try JSONDecoder().decode(Response.self, from: data).results
     }

@@ -105,6 +105,14 @@ jobs:
           shot 04-ask-little -PyllsAgeGroup little -PyllsStartScreen ask
           shot 04-add -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES
           SHOT_WAIT=16 shot 04-appstore -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsScreenshotAppSearch lingokids
+          # Games: kid Games screen, a simulated tap on Lingokids (app not installed, so its
+          # App Store fallback loads in Pylls' in-app view), and Grown-ups → Games.
+          shot 05-games -PyllsAgeGroup little -PyllsStartScreen games
+          SHOT_WAIT=25 shot 05-lingokids-open -PyllsAgeGroup little -PyllsStartScreen games -PyllsScreenshotGame lingokids
+          SHOT_WAIT=10 shot 05-grownups-games -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsScreenshotGamesManager little
+          shot 05-learn -PyllsAgeGroup little -PyllsStartScreen learn
+          shot 05-timesup -PyllsAgeGroup kids -PyllsScreenshotTimesUp YES
+          shot 05-stars -PyllsAgeGroup kids -PyllsStartScreen stars
           # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.
           xcrun simctl terminate "$UDID" com.yello4.pylls || true
           xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES

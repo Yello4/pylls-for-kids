@@ -98,5 +98,20 @@ extension DebugLaunch {
     static var screenshotUnlocked: Bool {
         UserDefaults.standard.bool(forKey: "PyllsScreenshotUnlocked")
     }
+
+    /// `-PyllsScreenshotGame lingokids` simulates tapping that game on the Games screen.
+    static var screenshotGame: String? {
+        UserDefaults.standard.string(forKey: "PyllsScreenshotGame")
+    }
+
+    /// `-PyllsScreenshotGamesManager little` opens Grown-ups → Games for that group.
+    static var screenshotGamesManager: AgeGroup? {
+        AgeGroup(rawValue: UserDefaults.standard.string(forKey: "PyllsScreenshotGamesManager") ?? "")
+    }
+
+    /// `-PyllsScreenshotTimesUp YES` shows the "Time's up!" screen.
+    static var screenshotTimesUp: Bool {
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotTimesUp")
+    }
 }
 #endif
