@@ -264,10 +264,11 @@ struct GrownUpsView: View {
 
             Section {
                 TextField("Child’s name", text: $childName)
+                ProfilePhotoPicker()
             } header: {
                 Text("Child")
             } footer: {
-                Text("Used in the Home greeting, like “Good morning, \(childName.isEmpty ? "friend" : childName).”")
+                Text("Used in the Home greeting, like “Good morning, \(childName.isEmpty ? "friend" : childName).” The profile picture shows next to it.")
             }
 
             Section {

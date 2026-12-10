@@ -715,13 +715,16 @@ private struct KidsHome: View {
 
     private var greeting: some View {
         TimelineView(.everyMinute) { context in
-            Text(HomeView.greeting(for: context.date, name: childName))
-                .font(PyllsTheme.heavy(40))
-                .foregroundStyle(PyllsTheme.ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 12) {
+                ProfileAvatar(size: 56)
+                Text(HomeView.greeting(for: context.date, name: childName))
+                    .font(PyllsTheme.heavy(40))
+                    .foregroundStyle(PyllsTheme.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -775,12 +778,15 @@ private struct LittleKidsHome: View {
                     GrownUpsLockButton(size: 64, action: onGrownUps)
                 }
 
-                Text(greeting)
-                    .font(PyllsTheme.heavy(46))
-                    .foregroundStyle(PyllsTheme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 12) {
+                    ProfileAvatar(size: 60)
+                    Text(greeting)
+                        .font(PyllsTheme.heavy(46))
+                        .foregroundStyle(PyllsTheme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+                .frame(maxWidth: .infinity)
 
                 if tiles.isEmpty {
                     HomeEmptyState()
@@ -927,11 +933,14 @@ private struct TweensHome: View {
                 }
 
                 TimelineView(.everyMinute) { context in
-                    Text(Self.greeting(for: context.date, name: childName))
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundStyle(PyllsTheme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                    HStack(spacing: 10) {
+                        ProfileAvatar(size: 40)
+                        Text(Self.greeting(for: context.date, name: childName))
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .foregroundStyle(PyllsTheme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
                 }
 
                 searchField
