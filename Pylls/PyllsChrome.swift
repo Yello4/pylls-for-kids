@@ -171,6 +171,8 @@ struct AskPyllSheet: View {
 /// Circular shortcut icon that fills the frame it is given.
 struct ShortcutIconView: View {
     let shortcut: KidAppShortcut
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
+    private var holidayOn: Bool { HolidayTheme.isActive(mode: holidayMode) }
 
     var body: some View {
         GeometryReader { geo in
@@ -206,6 +208,16 @@ struct ShortcutIconView: View {
                 }
             }
             .frame(width: size, height: size)
+            .overlay(alignment: .topTrailing) {
+                // Holiday theme: every tile wears a Santa hat, tipped over its top-right edge.
+                if holidayOn {
+                    SantaHat()
+                        .frame(width: size * 0.52, height: size * 0.40)
+                        .rotationEffect(.degrees(18))
+                        .offset(x: size * 0.10, y: -size * 0.16)
+                        .allowsHitTesting(false)
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
