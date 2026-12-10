@@ -5,8 +5,7 @@ import UniformTypeIdentifiers
 // MARK: - Model
 
 /// A movie or show a grown-up added. It plays a video file the grown-up picked
-/// (copied into Pylls), or opens a link: a streaming app (e.g. disneyplus://),
-/// or a website (opens inside Pylls).
+/// (copied into Pylls), or opens a link inside Pylls. Links straight to a video play in the player.
 struct KidVideo: Identifiable, Codable, Equatable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
         case movie, show
@@ -27,6 +26,18 @@ struct KidVideo: Identifiable, Codable, Equatable {
     var ageGroups: [String]? = nil
     var colorIndex: Int = 0
 
+    /// A link straight to a video file or stream.
+    var directVideoURL: URL? {
+        guard fileName == nil, let url = URL(string: link),
+              ["mp4", "mov", "m4v", "m3u8"].contains(url.pathExtension.lowercased()) else { return nil }
+        return url
+    }
+
+    var playableURL: URL? {
+        if let name = fileName { return VideoFiles.url(name) }
+        return directVideoURL
+    }
+
     func isVisible(for group: AgeGroup) -> Bool {
         ageGroups?.contains(group.rawValue) ?? true
     }
@@ -46,8 +57,8 @@ final class MoviesStore: ObservableObject {
         } else {
             // A free, official starting point; grown-ups add the rest.
             videos = [
-                KidVideo(title: "PBS KIDS Video", kind: .show, link: "pbskidsvideo://",
-                         fallback: "https://pbskids.org/video", colorIndex: LauncherPalette.royalBlue),
+                KidVideo(title: "PBS KIDS Video", kind: .show, link: "https://pbskids.org/video",
+                         colorIndex: LauncherPalette.royalBlue),
             ]
             save()
         }
@@ -218,7 +229,7 @@ struct MoviesView: View {
     }
 
     private func watch(_ video: KidVideo) {
-        if video.fileName != nil {
+        if video.playableURL != nil {
             KidRulesStore.shared.logOpen("Watch: \(video.title)", group: ageGroup)
             playing = video
         } else {
@@ -253,8 +264,8 @@ struct VideoPlayerScreen: View {
             .accessibilityLabel("Close")
         }
         .onAppear {
-            if let name = video.fileName, let url = VideoFiles.url(name),
-               FileManager.default.fileExists(atPath: url.path) {
+            if let url = video.playableURL,
+               !url.isFileURL || FileManager.default.fileExists(atPath: url.path) {
                 let p = AVPlayer(url: url)
                 player = p
                 p.play()
@@ -291,7 +302,7 @@ struct MoviesManagerSection: View {
         } header: {
             Text("Movies & Shows")
         } footer: {
-            Text("Add a video file you own, a streaming app link (like pbskidsvideo:// or youtubekids://), or a website. Websites play inside Pylls; app links leave Pylls and follow your Leaving Pylls setting.")
+            Text("Add a link or a video file. Links open inside Pylls, and a link straight to a video (.mp4, .mov, .m3u8) plays in Pylls’ player.")
         }
         .sheet(isPresented: $adding) { AddVideoSheet() }
     }
@@ -308,22 +319,11 @@ private struct AddVideoSheet: View {
     @State private var kind: KidVideo.Kind = .show
     @State private var source = 0 // 0 = link, 1 = file
     @State private var link = ""
-    @State private var fallback = ""
     @State private var pickedFile: URL?
     @State private var importing = false
     @State private var groups: Set<AgeGroup> = Set(AgeGroup.allCases)
     @State private var colorIndex = Int.random(in: 0..<6)
     @State private var error: String?
-
-    /// Common kid-friendly streaming apps; grown-ups can type any link.
-    private let presets: [(String, String, String)] = [
-        ("PBS KIDS Video", "pbskidsvideo://", "https://pbskids.org/video"),
-        ("YouTube Kids", "youtubekids://", "https://www.youtubekids.com"),
-        ("Prime Video", "aiv://", "https://www.primevideo.com"),
-        ("Max", "hbomax://", "https://www.max.com"),
-        ("Paramount+", "paramountplus://", "https://www.paramountplus.com"),
-        ("Apple TV", "videos://", "https://tv.apple.com"),
-    ]
 
     var body: some View {
         NavigationStack {
@@ -337,28 +337,17 @@ private struct AddVideoSheet: View {
                 }
                 Section("Where it plays") {
                     Picker("Source", selection: $source) {
-                        Text("App or website").tag(0)
+                        Text("Link").tag(0)
                         Text("Video file").tag(1)
                     }
                     .pickerStyle(.segmented)
                     if source == 0 {
-                        TextField("Link (app link or https://)", text: $link)
+                        TextField("Link (https://…)", text: $link)
                             .autocorrectionDisabled()
 #if os(iOS)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.URL)
 #endif
-                        TextField("Website if the app isn’t there (optional)", text: $fallback)
-                            .autocorrectionDisabled()
-#if os(iOS)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-#endif
-                        Menu("Pick a streaming app") {
-                            ForEach(presets, id: \.0) { preset in
-                                Button(preset.0) { link = preset.1; fallback = preset.2 }
-                            }
-                        }
                     } else {
                         Button(pickedFile == nil ? "Choose a video…" : pickedFile!.lastPathComponent) { importing = true }
                     }
@@ -391,7 +380,7 @@ private struct AddVideoSheet: View {
 
     private var canAdd: Bool {
         let hasTitle = !title.trimmingCharacters(in: .whitespaces).isEmpty
-        let hasSource = source == 0 ? URL(string: link.trimmingCharacters(in: .whitespaces))?.scheme != nil : pickedFile != nil
+        let hasSource = source == 0 ? ["http", "https"].contains(URL(string: link.trimmingCharacters(in: .whitespaces))?.scheme?.lowercased() ?? "") : pickedFile != nil
         return hasTitle && hasSource && !groups.isEmpty
     }
 
@@ -400,7 +389,6 @@ private struct AddVideoSheet: View {
         video.ageGroups = groups.count == AgeGroup.allCases.count ? nil : AgeGroup.allCases.filter(groups.contains).map(\.rawValue)
         if source == 0 {
             video.link = link.trimmingCharacters(in: .whitespaces)
-            video.fallback = fallback.trimmingCharacters(in: .whitespaces)
         } else if let pickedFile {
             guard let name = VideoFiles.importFile(pickedFile) else {
                 error = "Pylls couldn’t copy that video. Try another file."
