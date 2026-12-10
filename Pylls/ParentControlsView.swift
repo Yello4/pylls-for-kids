@@ -10,6 +10,7 @@ struct GrownUpsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AgeGroup.chosenKey) private var ageGroupChosen = false
+    @AppStorage(HolidayKeys.tourSeen) private var tourSeen = false
 
     var body: some View {
         NavigationStack {
@@ -18,6 +19,9 @@ struct GrownUpsSheet: View {
                     ParentPINView {
                         model.unlockParentControls()
                     }
+                } else if !ageGroupChosen && !tourSeen {
+                    // First run: a short, skippable tour right after the Parent PIN is created.
+                    ParentTourView { tourSeen = true }
                 } else if !ageGroupChosen {
                     // First setup: right after the Parent PIN is created.
                     AgeGroupSetupView { ageGroupChosen = true }
@@ -35,6 +39,7 @@ struct GrownUpsSheet: View {
 #if DEBUG
             if DebugLaunch.screenshotUnlocked {
                 ageGroupChosen = true
+                tourSeen = true
                 model.unlockParentControls()
             }
 #endif
@@ -148,6 +153,8 @@ private struct GrownUpsView: View {
             } footer: {
                 Text("Auto turns on snow, a festive background, and Pyll’s Santa hat from Dec 1 to Jan 1, with “Merry Christmas” on Dec 24–25. Applies to every age group and both sides of Dual screen.")
             }
+
+            GrownUpsHolidaySections()
 
             Section {
                 ForEach(AgeGroup.allCases) { group in

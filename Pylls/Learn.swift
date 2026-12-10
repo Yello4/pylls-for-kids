@@ -52,6 +52,12 @@ struct LearnView: View {
                     NavigationLink { AnimalsView() } label: {
                         LearnCard(title: "ANIMALS", symbol: "pawprint.fill", color: Color(red: 0.36, green: 0.65, blue: 0.30))
                     }
+                    // Holiday theme only: tap ornaments on a tree to count 1–10.
+                    if HolidayTheme.isActiveNow {
+                        NavigationLink { OrnamentsCountingView() } label: {
+                            LearnCard(title: "ORNAMENTS", symbol: "tree.fill", color: Color(red: 0.78, green: 0.12, blue: 0.16))
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: 520)

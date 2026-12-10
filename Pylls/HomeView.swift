@@ -100,6 +100,7 @@ final class LinkOpener: ObservableObject {
     func open(_ book: KidBook) {
         log("Book: \(book.title)")
         KidRulesStore.shared.recordReading()
+        HolidayStore.shared.recordWinterBook(book.title)
         if let file = book.localFileName {
             guard let url = PDFBookStore.url(for: file), FileManager.default.fileExists(atPath: url.path) else {
                 alertMessage = "This book’s file is missing. Ask a grown-up to add it again."
@@ -246,6 +247,8 @@ struct HomeView: View {
     @AppStorage(DualScreenSettings.leftNameKey) private var dualLeftName = ""
     @AppStorage(DualScreenSettings.rightNameKey) private var dualRightName = ""
     @State private var showingGrownUps = false
+    /// Gift mode is read once at launch, so turning it on shows the present next launch.
+    @State private var showingGift = UserDefaults.standard.bool(forKey: HolidayKeys.giftMode)
 
     private var ageGroup: AgeGroup { AgeGroup(rawValue: ageGroupRaw) ?? .default }
 
@@ -275,8 +278,15 @@ struct HomeView: View {
                 .environmentObject(model)
                 .environmentObject(library)
         }
+        .overlay {
+            if showingGift {
+                GiftModeView(childName: childName) { showingGift = false }
+            }
+        }
         .onAppear {
             if DebugLaunch.startScreen == "grownups" { showingGrownUps = true }
+            // Gift mode plays once, then turns itself off.
+            if showingGift { UserDefaults.standard.set(false, forKey: HolidayKeys.giftMode) }
         }
     }
 
@@ -361,8 +371,11 @@ struct LauncherPane: View {
                 StickerChartView()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let remaining, remaining > 0 {
-                    TimeLeftChip(seconds: remaining)
+                VStack(spacing: 0) {
+                    if let remaining, remaining > 0 {
+                        TimeLeftChip(seconds: remaining)
+                    }
+                    HolidayCountdownChip()
                 }
             }
         }
@@ -522,6 +535,7 @@ private struct KidsHome: View {
     let onGrownUps: () -> Void
     let onAsk: () -> Void
     @AppStorage(KidFeatureKeys.starsTile) private var starsTile = true
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
 
     private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
 
@@ -551,6 +565,10 @@ private struct KidsHome: View {
 
                 if starsTile {
                     StarsTile { opener.showingStickers = true }
+                }
+
+                if HolidayTheme.isActive(mode: holidayMode) {
+                    KidsHolidayRow()
                 }
             }
             .padding(.horizontal, 22)
@@ -749,6 +767,7 @@ private struct TweensHome: View {
 
     @State private var query = DebugLaunch.searchQuery ?? ""
     @ObservedObject private var rules = KidRulesStore.shared
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
 
     private let columns = [GridItem(.adaptive(minimum: 74, maximum: 100), spacing: 14, alignment: .top)]
 
@@ -796,6 +815,10 @@ private struct TweensHome: View {
                 }
 
                 searchField
+
+                if HolidayTheme.isActive(mode: holidayMode) && term.isEmpty {
+                    TweensHolidaySection()
+                }
 
                 if homework {
                     Label("Homework time: learning apps only", systemImage: "graduationcap.fill")

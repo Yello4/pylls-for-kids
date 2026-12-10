@@ -488,6 +488,9 @@ struct StickerChartView: View {
                 }
                 .padding(16)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                if HolidayTheme.isActiveNow {
+                    HolidayStickerPack(stars: stars)
+                }
                 VStack(spacing: 6) {
                     Text(stars >= goal ? "YOU DID IT!" : "WORKING TOWARD")
                         .font(.system(size: 14, weight: .heavy, design: .rounded))
