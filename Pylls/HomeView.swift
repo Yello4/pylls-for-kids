@@ -57,7 +57,11 @@ final class LinkOpener: ObservableObject {
             return
         }
         if URLLauncher.isWebsite(primary) {
-            websiteDestination = BrowserDestination(url: primary)
+            if primary.host?.lowercased() == "apps.apple.com" {
+                showGameFallback(primary, name: game.name)
+            } else {
+                websiteDestination = BrowserDestination(url: primary)
+            }
             return
         }
 #if os(macOS)
@@ -76,7 +80,16 @@ final class LinkOpener: ObservableObject {
     }
 
     private func showGameFallback(_ fallback: URL?, name: String) {
-        if let fallback, URLLauncher.isWebsite(fallback) {
+        if let fallback, fallback.host?.lowercased() == "apps.apple.com" {
+            // App Store pages redirect to the App Store app, so they can't load in-app.
+            if KidLock.blocksLeavingApp {
+                alertMessage = "\(name) isn’t on this device. Ask a grown-up to get it from the App Store."
+                return
+            }
+            URLLauncher.openAppLink(fallback) { [weak self] success in
+                if !success { self?.alertMessage = "\(name) isn’t on this device. Ask a grown-up to check it in the Grown-ups area." }
+            }
+        } else if let fallback, URLLauncher.isWebsite(fallback) {
             websiteDestination = BrowserDestination(url: fallback)
         } else {
             alertMessage = "\(name) isn’t on this device. Ask a grown-up to check it in the Grown-ups area."
@@ -273,6 +286,9 @@ struct HomeView: View {
     }
 
     static func greeting(for date: Date, name: String) -> String {
+        if HolidayTheme.isChristmas(date) {
+            return HolidayTheme.christmasGreeting(name: name).uppercased()
+        }
         let hour = Calendar.current.component(.hour, from: date)
         let part: String
         switch hour {
@@ -350,6 +366,7 @@ struct LauncherPane: View {
                 }
             }
         }
+        .overlay { HolidaySnowOverlay() }
         .sheet(item: $opener.websiteDestination) { destination in
             if let domains = rules.allowedDomains(for: ageGroup) {
                 FilteredBrowserView(url: destination.url, allowedDomains: domains, group: ageGroup)
@@ -541,7 +558,7 @@ private struct KidsHome: View {
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
         }
-        .background(PyllsTheme.cream.ignoresSafeArea())
+        .background(FestiveBackground(normal: PyllsTheme.cream.ignoresSafeArea()))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             AskPyllBar(onTap: onAsk)
         }
@@ -669,16 +686,19 @@ private struct LittleKidsHome: View {
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
         }
-        .background(
+        .background(FestiveBackground(normal:
             LinearGradient(colors: [PyllsTheme.sunny, PyllsTheme.cream], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-        )
+        ))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TalkToPyllButton(onTap: onAsk)
         }
     }
 
     private var greeting: String {
+        if HolidayTheme.isChristmas() {
+            return HolidayTheme.christmasGreeting(name: childName).uppercased()
+        }
         let name = childName.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "HI THERE!" : "HI, \(name.uppercased())!"
     }
@@ -863,7 +883,7 @@ private struct TweensHome: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        .background(PyllsTheme.cream.ignoresSafeArea())
+        .background(FestiveBackground(normal: PyllsTheme.cream.ignoresSafeArea()))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             AskPyllBar(onTap: onAsk)
         }
@@ -902,6 +922,7 @@ private struct TweensHome: View {
     }
 
     static func greeting(for date: Date, name: String) -> String {
+        if HolidayTheme.isChristmas(date) { return HolidayTheme.christmasGreeting(name: name) }
         let hour = Calendar.current.component(.hour, from: date)
         let part = hour < 12 ? "Good morning" : (hour < 17 ? "Good afternoon" : "Good evening")
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -53,9 +53,12 @@ struct OutlinedText: View {
 
 /// The small blue capsule bot with two black eyes (the app-icon art).
 struct PyllLogo: View {
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
+
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
+            let w = geo.size.width
             Capsule()
                 .fill(LinearGradient(colors: [PyllsTheme.pyllTop, PyllsTheme.pyllBottom],
                                      startPoint: .top, endPoint: .bottom))
@@ -66,6 +69,14 @@ struct PyllLogo: View {
                     }
                     .padding(.leading, h * 0.5)
                     .offset(y: h * 0.06)
+                }
+                .overlay(alignment: .topLeading) {
+                    // Holiday theme: a small Santa hat on Pyll.
+                    if HolidayTheme.isActive(mode: holidayMode) {
+                        SantaHat()
+                            .frame(width: h * 0.95, height: h * 0.75)
+                            .offset(x: min(w - h * 0.95, h * 0.32), y: -h * 0.5)
+                    }
                 }
         }
         .accessibilityHidden(true)

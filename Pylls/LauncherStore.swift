@@ -344,6 +344,18 @@ final class LauncherStore: ObservableObject {
         if let data = defaults.data(forKey: gamesKey),
            let saved = try? JSONDecoder().decode([String: [KidAppShortcut]].self, from: data) {
             gamesByGroup = saved
+            // 1.0 seeded Lingokids with its App Store page as the fallback; App Store pages
+            // can't load in the in-app view, so use the Lingokids website instead.
+            if !defaults.bool(forKey: "pylls.games-lingokids-web.v1") {
+                defaults.set(true, forKey: "pylls.games-lingokids-web.v1")
+                for key in gamesByGroup.keys {
+                    for i in gamesByGroup[key]!.indices where gamesByGroup[key]![i].appStoreID == 1002043426
+                        && gamesByGroup[key]![i].fallbackURLString?.contains("apps.apple.com") == true {
+                        gamesByGroup[key]![i].fallbackURLString = "https://lingokids.com"
+                    }
+                }
+                persistGames()
+            }
         } else {
             gamesByGroup = GameCatalog.defaultGames()
             persistGames()

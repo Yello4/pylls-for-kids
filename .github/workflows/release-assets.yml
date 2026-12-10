@@ -1,0 +1,36 @@
+name: Attach release assets
+
+# Uploads the IPA and macOS zip from a finished "Build iOS and macOS" run to a release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.0.0
+        required: true
+      run_id:
+        description: Run id of the build whose artifacts to attach
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: dl
+          merge-multiple: true
+      - name: Check files
+        run: |
+          ls -la dl
+          test -s dl/Pylls.ipa
+          test -s dl/Pylls-macOS.zip
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" dl/Pylls.ipa dl/Pylls-macOS.zip --clobber --repo "${{ github.repository }}"

@@ -67,6 +67,7 @@ private struct GrownUpsView: View {
     @State private var gamesManagerGroup: AgeGroup?
     @ObservedObject private var rules = KidRulesStore.shared
     @AppStorage(KidFeatureKeys.learnTile) private var learnTile = true
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
     @AppStorage(KidLock.macKidLockKey) private var macKidLock = true
     @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
     @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
@@ -133,6 +134,19 @@ private struct GrownUpsView: View {
                             .background(Color.red, in: Capsule())
                     }
                 }
+            }
+
+            Section {
+                Picker("Holiday theme", selection: $holidayMode) {
+                    Text("Auto").tag("auto")
+                    Text("On").tag("on")
+                    Text("Off").tag("off")
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Holiday theme")
+            } footer: {
+                Text("Auto turns on snow, a festive background, and Pyll’s Santa hat from Dec 1 to Jan 1, with “Merry Christmas” on Dec 24–25. Applies to every age group and both sides of Dual screen.")
             }
 
             Section {

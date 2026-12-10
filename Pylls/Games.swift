@@ -32,8 +32,9 @@ enum GameCatalog {
 
     static let all: [CuratedGame] = [
         // Lingokids (iTunes lookup: 1002043426, Monkimun Inc).
+        // Not installed: the Lingokids website opens inside Pylls.
         CuratedGame(name: "Lingokids", source: "Lingokids app",
-                    urlString: "lingokids://", fallbackURLString: appStoreURL(1002043426),
+                    urlString: "lingokids://", fallbackURLString: "https://lingokids.com",
                     appStoreID: 1002043426, symbol: "star.fill", colorIndex: 4,
                     assetName: "app-lingokids", groups: [.little, .kids]),
         CuratedGame(name: "PBS KIDS Games", source: "pbskids.org/games",

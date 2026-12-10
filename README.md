@@ -47,3 +47,5 @@ The starter assistant is local and limited. Before a public release, connect it 
 - **Little Kids:** offline Learn tile (ABC, 123, Colors, Animals) spoken with AVSpeechSynthesizer.
 - **Kids:** sticker chart (a grown-up awards stars) and a reading streak.
 - **Tweens:** homework mode (only tiles marked Learning during set hours) and an approved-websites list enforced by the in-app web view.
+- **Holiday theme** (Grown-ups: Auto / On / Off; Auto = Dec 1 – Jan 1): gentle Canvas snowfall (still when Reduce Motion is on), a festive background, a Santa hat on Pyll, and "Merry Christmas, <name>!" on Dec 24–25. All age groups and Dual screen.
+- Releases: `Attach release assets` (workflow_dispatch with `tag` and `run_id`) uploads a build run's IPA and macOS zip to a release.

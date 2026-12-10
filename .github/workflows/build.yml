@@ -113,6 +113,8 @@ jobs:
           shot 05-learn -PyllsAgeGroup little -PyllsStartScreen learn
           shot 05-timesup -PyllsAgeGroup kids -PyllsScreenshotTimesUp YES
           shot 05-stars -PyllsAgeGroup kids -PyllsStartScreen stars
+          shot 06-holiday -PyllsAgeGroup kids -PyllsForceHoliday YES
+          shot 06-holiday-little -PyllsAgeGroup little -PyllsForceHoliday YES
           # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.
           xcrun simctl terminate "$UDID" com.yello4.pylls || true
           xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES
@@ -145,6 +147,10 @@ jobs:
           xcrun simctl launch "$IPAD" com.yello4.pylls -PyllsForceDual YES
           sleep 10
           xcrun simctl io "$IPAD" screenshot screenshots/04-duo.png
+          xcrun simctl terminate "$IPAD" com.yello4.pylls || true
+          xcrun simctl launch "$IPAD" com.yello4.pylls -PyllsForceDual YES -PyllsForceHoliday YES
+          sleep 10
+          xcrun simctl io "$IPAD" screenshot screenshots/06-holiday-duo.png || true
           ls -la screenshots
 
       - uses: actions/upload-artifact@v4
