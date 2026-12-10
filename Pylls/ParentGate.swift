@@ -47,10 +47,22 @@ struct ParentPINView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if biometricFirst {
-                ProgressView()
-                Text("Double-tap for a math problem")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                // Looks like the PIN box; a grown-up double-taps it to get the math problem.
+                VStack(spacing: 6) {
+                    Text("• • • •")
+                        .font(.title2.monospaced())
+                        .foregroundStyle(.secondary)
+                    Text("Double-tap here for a math problem")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: 260, minHeight: 72)
+                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { biometricTried = true }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Math problem")
+                .accessibilityAction { biometricTried = true }
             } else {
                 MathChallengeView(level: .grownUp) { finishUnlock() }
             }
@@ -73,8 +85,6 @@ struct ParentPINView: View {
         .padding(24)
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { if biometricFirst { biometricTried = true } }
         .navigationTitle("Grown-ups")
         .onAppear(perform: autoPromptBiometrics)
     }
@@ -98,6 +108,9 @@ struct ParentPINView: View {
 
             SecureField("\(isSettingPIN ? "New " : "")PIN", text: $pin)
                 .pinFieldStyle()
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    if mathMode && usePINInstead { usePINInstead = false; biometricTried = true }
+                })
                 .onChange(of: pin) { newValue in
                     let filtered = String(newValue.filter(\.isNumber).prefix(6))
                     if filtered != newValue { pin = filtered }
