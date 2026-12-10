@@ -249,7 +249,7 @@ final class LauncherStore: ObservableObject {
                        fallbackURLString: "https://tocaboca.com", appStoreID: 1208138685),
         KidAppShortcut(name: "Bluey", urlString: "https://www.bluey.tv",
                        symbol: "star.fill", colorIndex: 0,
-                       assetName: "app-bluey", showOnHome: false)
+                       assetName: "app-bluey", showOnHome: false),
         // Movies & Shows (1.3). Last, so Little Kids keeps its first four tiles.
         KidAppShortcut(name: "Movies & Shows", urlString: PyllsLink.watch,
                        symbol: "popcorn.fill", colorIndex: LauncherPalette.royalBlue,
