@@ -48,8 +48,9 @@ struct ParentPINView: View {
                 .foregroundStyle(.secondary)
             if biometricFirst {
                 ProgressView()
-                Button("Solve a math problem instead") { biometricTried = true }
+                Text("Double-tap for a math problem")
                     .font(.footnote)
+                    .foregroundStyle(.secondary)
             } else {
                 MathChallengeView(level: .grownUp) { finishUnlock() }
             }
@@ -72,6 +73,8 @@ struct ParentPINView: View {
         .padding(24)
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { if biometricFirst { biometricTried = true } }
         .navigationTitle("Grown-ups")
         .onAppear(perform: autoPromptBiometrics)
     }
