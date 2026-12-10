@@ -63,7 +63,7 @@ struct HomeView: View {
                     if library.shortcuts.isEmpty {
                         emptyState
                     } else {
-                        LazyVGrid(columns: columns, spacing: 28) {
+                        LazyVGrid(columns: columns, spacing: 20) {
                             ForEach(library.shortcuts) { shortcut in
                                 Button {
                                     opener.open(shortcut.urlString, name: shortcut.name)
@@ -74,7 +74,7 @@ struct HomeView: View {
                                 .accessibilityLabel(shortcut.name)
                             }
                         }
-                        .frame(maxWidth: 560)
+                        .frame(maxWidth: 520)
                     }
                 }
                 .padding(.horizontal, 22)
@@ -158,8 +158,8 @@ struct HomeView: View {
                 .font(PyllsTheme.heavy(40))
                 .foregroundStyle(PyllsTheme.ink)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -199,7 +199,7 @@ private struct HomeTile: View {
     var body: some View {
         VStack(spacing: 10) {
             ShortcutIconView(shortcut: shortcut)
-                .frame(maxWidth: 190)
+                .frame(maxWidth: 150)
             Text(shortcut.name.uppercased())
                 .font(PyllsTheme.heavy(17))
                 .foregroundStyle(PyllsTheme.ink)

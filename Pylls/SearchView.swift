@@ -74,7 +74,14 @@ struct SearchView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(PyllsTheme.cream.ignoresSafeArea())
+        .background(
+            // Blue behind the status bar and header, cream below.
+            VStack(spacing: 0) {
+                PyllsTheme.band.frame(height: 260)
+                PyllsTheme.cream
+            }
+            .ignoresSafeArea()
+        )
         .safeAreaInset(edge: .bottom, spacing: 0) {
             AskPyllBar(onTap: onAsk)
         }
