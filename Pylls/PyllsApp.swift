@@ -18,17 +18,33 @@ struct PyllsApp: App {
 }
 
 struct RootView: View {
+    @State private var selection = DebugLaunch.startScreen ?? "home"
+
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
             HomeView()
                 .tabItem { Label("Home", systemImage: "house.fill") }
+                .tag("home")
 
             AIView()
                 .tabItem { Label("Ask Pyll", systemImage: "sparkles") }
+                .tag("ask")
 
             ParentGateView()
                 .tabItem { Label("Grown-ups", systemImage: "lock.fill") }
+                .tag("grownups")
         }
         .tint(.blue)
+    }
+}
+
+/// Debug-only launch options used by CI screenshots, e.g. `-PyllsStartScreen search`.
+enum DebugLaunch {
+    static var startScreen: String? {
+#if DEBUG
+        UserDefaults.standard.string(forKey: "PyllsStartScreen")
+#else
+        nil
+#endif
     }
 }
