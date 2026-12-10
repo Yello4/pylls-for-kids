@@ -121,6 +121,13 @@ jobs:
           shot 05-stars -PyllsAgeGroup kids -PyllsStartScreen stars
           shot 06-holiday -PyllsAgeGroup kids -PyllsForceHoliday YES
           shot 06-holiday-little -PyllsAgeGroup little -PyllsForceHoliday YES
+          # 1.2 Christmas extras (holiday theme forced on; sample entries for the tree, wish list, and letter).
+          shot 07-gift -PyllsAgeGroup kids -PyllsForceHoliday YES -PyllsScreenshotGift YES
+          SHOT_WAIT=10 shot 07-gift-open -PyllsAgeGroup kids -PyllsForceHoliday YES -PyllsScreenshotGift YES -PyllsScreenshotGiftOpened YES
+          shot 07-tree -PyllsAgeGroup kids -PyllsStartScreen tree -PyllsForceHoliday YES -PyllsScreenshotHolidaySample YES
+          shot 07-wishlist -PyllsAgeGroup tweens -PyllsStartScreen wishlist -PyllsForceHoliday YES -PyllsScreenshotHolidaySample YES
+          SHOT_WAIT=12 shot 07-grownups-wishlist -PyllsAgeGroup tweens -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsForceHoliday YES -PyllsScreenshotHolidaySample YES -PyllsScreenshotGrownUpsHoliday YES
+          shot 07-tweens-holiday -PyllsAgeGroup tweens -PyllsForceHoliday YES
           # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.
           t 120 xcrun simctl terminate "$UDID" com.yello4.pylls || true
           t 300 xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES || true

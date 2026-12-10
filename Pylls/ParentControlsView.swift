@@ -219,6 +219,7 @@ private struct GrownUpsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scrollProxy in
         List {
             Section {
                 addButton("App", detail: appDetail, symbol: "app.badge.fill", color: PyllsTheme.band) {
@@ -373,6 +374,14 @@ private struct GrownUpsView: View {
                     model.lockParentControls()
                 }
             }
+        }
+        .onAppear {
+            guard DebugLaunch.grownUpsHoliday else { return }
+            Task {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                withAnimation { scrollProxy.scrollTo("pylls-christmas", anchor: .top) }
+            }
+        }
         }
         .navigationTitle("Grown-ups")
 #if os(iOS)

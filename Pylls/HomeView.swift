@@ -16,6 +16,9 @@ final class LinkOpener: ObservableObject {
     @Published var showingGames = false
     @Published var showingLearn = false
     @Published var showingStickers = false
+    /// CI screenshots only: open a holiday activity directly.
+    @Published var showingTree = false
+    @Published var showingWishList = false
     /// The launcher's age group (for the activity log and requests).
     var ageGroup: AgeGroup = .kids
     /// What the child last tried to open, for "Ask a grown-up".
@@ -248,7 +251,9 @@ struct HomeView: View {
     @AppStorage(DualScreenSettings.rightNameKey) private var dualRightName = ""
     @State private var showingGrownUps = false
     /// Gift mode is read once at launch, so turning it on shows the present next launch.
-    @State private var showingGift = UserDefaults.standard.bool(forKey: HolidayKeys.giftMode)
+    /// It only plays while the holiday theme is on.
+    @State private var showingGift = DebugLaunch.screenshotGift
+        || (UserDefaults.standard.bool(forKey: HolidayKeys.giftMode) && HolidayTheme.isActiveNow)
 
     private var ageGroup: AgeGroup { AgeGroup(rawValue: ageGroupRaw) ?? .default }
 
@@ -286,7 +291,7 @@ struct HomeView: View {
         .onAppear {
             if DebugLaunch.startScreen == "grownups" { showingGrownUps = true }
             // Gift mode plays once, then turns itself off.
-            if showingGift { UserDefaults.standard.set(false, forKey: HolidayKeys.giftMode) }
+            if showingGift && !DebugLaunch.screenshotGift { UserDefaults.standard.set(false, forKey: HolidayKeys.giftMode) }
         }
     }
 
@@ -369,6 +374,12 @@ struct LauncherPane: View {
             }
             .navigationDestination(isPresented: $opener.showingStickers) {
                 StickerChartView()
+            }
+            .navigationDestination(isPresented: $opener.showingTree) {
+                DecorateTreeView()
+            }
+            .navigationDestination(isPresented: $opener.showingWishList) {
+                WishListView()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -453,6 +464,8 @@ struct LauncherPane: View {
         opener.showingGames = false
         opener.showingLearn = false
         opener.showingStickers = false
+        opener.showingTree = false
+        opener.showingWishList = false
         showingAsk = false
         rules.endActivity()
     }
@@ -466,6 +479,8 @@ struct LauncherPane: View {
         case "learn": opener.showingLearn = true
         case "stars": opener.showingStickers = true
 #if DEBUG
+        case "tree": opener.showingTree = true
+        case "wishlist": opener.showingWishList = true
         case "reader":
             if let url = DebugSamplePDF.make() {
                 opener.pdfDestination = PDFDestination(url: url, title: "Sample", fileName: "debug-sample.pdf")

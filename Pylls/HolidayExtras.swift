@@ -59,6 +59,18 @@ final class HolidayStore: ObservableObject {
         } else {
             data = HolidayData()
         }
+        if DebugLaunch.holidaySample {
+            data.decorations = [
+                TreeDecoration(kind: "star", colorIndex: 2, x: 0.50, y: 0.08),
+                TreeDecoration(kind: "ornament", colorIndex: 0, x: 0.42, y: 0.35),
+                TreeDecoration(kind: "ornament", colorIndex: 1, x: 0.60, y: 0.48),
+                TreeDecoration(kind: "lights", colorIndex: 3, x: 0.35, y: 0.62),
+                TreeDecoration(kind: "ornament", colorIndex: 4, x: 0.66, y: 0.74),
+                TreeDecoration(kind: "ornament", colorIndex: 2, x: 0.30, y: 0.82)
+            ]
+            data.wishes = [WishItem(text: "Art set with markers"), WishItem(text: "Soccer ball"), WishItem(text: "A book about space")]
+            data.letter = SantaLetter(name: "Maya", goodAt: "helping my little brother", wish: "a puppy plushie")
+        }
     }
 
     private func save() {
@@ -711,7 +723,7 @@ struct GiftModeView: View {
     let childName: String
     let onFinish: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var opened = false
+    @State private var opened = DebugLaunch.screenshotGiftOpened
     @State private var wiggle = false
 
     var body: some View {
@@ -895,8 +907,17 @@ struct GrownUpsHolidaySections: View {
     @ObservedObject private var store = HolidayStore.shared
     @AppStorage(HolidayKeys.giftMode) private var giftMode = false
     @AppStorage(HolidayKeys.readingGoal) private var readingGoal = 5
+    @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
 
     var body: some View {
+        // Gift mode, the wish list, and the Santa letter show only while the holiday theme is on.
+        if HolidayTheme.isActive(mode: holidayMode) {
+            sections
+        }
+    }
+
+    @ViewBuilder
+    private var sections: some View {
         Section {
             Toggle("Gift mode", isOn: $giftMode)
             Stepper("Winter reading goal: \(readingGoal) book\(readingGoal == 1 ? "" : "s")", value: $readingGoal, in: 1...30)
@@ -905,6 +926,7 @@ struct GrownUpsHolidaySections: View {
         } footer: {
             Text("Gift mode: the next time Pylls opens, your child unwraps a present and sees “This is your new Pylls!” It plays once, then turns itself off. The winter reading goal is for Tweens: different books opened while the holiday theme is on count toward it (\(store.data.winterBooks.count) so far).")
         }
+        .id("pylls-christmas")
 
         if !store.data.wishes.isEmpty {
             Section {

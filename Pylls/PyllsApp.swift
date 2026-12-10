@@ -82,6 +82,42 @@ enum DebugLaunch {
 #endif
     }
 
+    /// `-PyllsScreenshotGift YES` shows Gift mode's present (CI screenshots); it never turns Gift mode off.
+    static var screenshotGift: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotGift")
+#else
+        false
+#endif
+    }
+
+    /// `-PyllsScreenshotGiftOpened YES` starts Gift mode already unwrapped (confetti).
+    static var screenshotGiftOpened: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotGiftOpened")
+#else
+        false
+#endif
+    }
+
+    /// `-PyllsScreenshotHolidaySample YES` fills the tree, wish list, and Santa letter with sample entries.
+    static var holidaySample: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotHolidaySample")
+#else
+        false
+#endif
+    }
+
+    /// `-PyllsScreenshotGrownUpsHoliday YES` scrolls Grown-ups to its Christmas sections.
+    static var grownUpsHoliday: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotGrownUpsHoliday")
+#else
+        false
+#endif
+    }
+
     static var startScreen: String? {
 #if DEBUG
         UserDefaults.standard.string(forKey: "PyllsStartScreen")
