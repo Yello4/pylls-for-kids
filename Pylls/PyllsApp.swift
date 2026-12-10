@@ -118,6 +118,15 @@ enum DebugLaunch {
 #endif
     }
 
+    /// `-PyllsScreenshotRecorder YES` opens My Voice from Ask Pyll (CI screenshots).
+    static var screenshotRecorder: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotRecorder")
+#else
+        false
+#endif
+    }
+
     static var startScreen: String? {
 #if DEBUG
         UserDefaults.standard.string(forKey: "PyllsStartScreen")

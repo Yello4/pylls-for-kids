@@ -408,7 +408,7 @@ struct LauncherPane: View {
         }
 #endif
         .sheet(isPresented: $showingAsk) {
-            AskPyllSheet(simple: ageGroup == .little)
+            AskPyllSheet(simple: ageGroup == .little, group: ageGroup)
         }
         .overlay {
             if isBedtime {

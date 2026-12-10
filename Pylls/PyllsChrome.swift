@@ -143,10 +143,11 @@ struct AskPyllBar: View {
 struct AskPyllSheet: View {
     /// Little Kids: big tap-to-hear questions instead of typing.
     var simple: Bool = false
+    var group: AgeGroup = .kids
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        AIView(simple: simple)
+        AIView(simple: simple, group: group)
             .overlay(alignment: .topTrailing) {
                 Button {
                     dismiss()

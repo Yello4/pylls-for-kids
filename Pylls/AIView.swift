@@ -4,11 +4,17 @@ import AVFoundation
 struct AIView: View {
     /// Little Kids: no typing; big picture-prompt buttons, and Pyll reads answers aloud.
     var simple: Bool = false
+    var group: AgeGroup = .kids
 
     @State private var question = ""
-    @State private var answer = "Hi! I'm Pyll. Ask me a simple question, or tell me what you're learning."
+    @State private var answer = "Hi! I'm Pyll. Ask me anything, or tap the microphone and talk to me!"
+    @State private var history: [PyllChatTurn] = []
     @State private var isThinking = false
+    @State private var mood: PyllMood = .idle
+    @State private var showingRecorder = false
+    @State private var greeted = false
     @StateObject private var voice = PyllVoice()
+    @StateObject private var listener = PyllListener()
 
     static let simplePrompts: [(String, String)] = [
         ("Why is the sky blue?", "sun.max.fill"),
@@ -19,111 +25,240 @@ struct AIView: View {
         ("I feel scared", "heart.fill")
     ]
 
+    static let promptColors: [Color] = [
+        Color(red: 0.98, green: 0.45, blue: 0.35), Color(red: 0.55, green: 0.40, blue: 0.95),
+        Color(red: 0.20, green: 0.72, blue: 0.48), Color(red: 1.0, green: 0.66, blue: 0.15),
+        Color(red: 0.18, green: 0.62, blue: 0.95), Color(red: 0.95, green: 0.38, blue: 0.62)
+    ]
+
+    static let background = LinearGradient(
+        colors: [Color(red: 0.80, green: 0.91, blue: 1.0), Color(red: 0.93, green: 0.86, blue: 1.0),
+                 Color(red: 1.0, green: 0.90, blue: 0.84)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+
     var body: some View {
-        if simple {
-            simpleBody
-        } else {
-            typedBody
-        }
-    }
-
-    private var simpleBody: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                PyllCharacter(isThinking: isThinking)
-                    .frame(width: 200, height: 118)
-                    .padding(.top, 34)
-                    .accessibilityLabel("Pyll assistant")
-
-                Text(simple && answer.hasPrefix("Hi! I'm Pyll.") ? "Hi! Tap a question and I’ll tell you!" : answer)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(PyllsTheme.ink)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 90)
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                    ForEach(Self.simplePrompts, id: \.0) { prompt in
-                        Button {
-                            ask(prompt.0)
-                        } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: prompt.1)
-                                    .font(.system(size: 34, weight: .bold))
-                                Text(prompt.0)
-                                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity, minHeight: 110)
-                            .padding(8)
-                            .background(PyllsTheme.band, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isThinking)
+        ZStack {
+            Self.background.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 16) {
+                    header
+                    pyll
+                    answerBubble
+                    micButton
+                    if simple {
+                        promptGrid
+                    } else {
+                        typedInput
+                        conversation
                     }
                 }
                 .padding(.horizontal, 18)
+                .padding(.bottom, 28)
             }
-            .padding(.bottom, 24)
         }
-        .background(PyllsTheme.cream.ignoresSafeArea())
-        .onDisappear { voice.stop() }
+        .onAppear {
+            listener.onFinish = { heard in ask(heard) }
+            if DebugLaunch.screenshotRecorder { showingRecorder = true }
+            if !greeted {
+                greeted = true
+                mood = .happy
+                voice.speak(simple ? "Hi! Tap a question, or tap the microphone and talk to me!" : answer)
+                settle(after: 2.0)
+            }
+        }
+        .onDisappear {
+            voice.stop()
+            listener.cancel()
+        }
+        .onChange(of: listener.isListening) { listening in
+            if listening { voice.stop(); mood = .listening } else if !isThinking { mood = .idle }
+        }
+        .sheet(isPresented: $showingRecorder) { VoiceRecorderView() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("ASK PYLL")
+                .font(PyllsTheme.heavy(26))
+                .foregroundStyle(PyllsTheme.ink)
+            if PyllAISettings.isActive {
+                Text("ChatGPT")
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(LinearGradient(colors: [.purple, .pink], startPoint: .leading, endPoint: .trailing), in: Capsule())
+            }
+            Spacer()
+            Button { voice.isMuted.toggle() } label: {
+                Image(systemName: voice.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(PyllsTheme.band)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white, in: Circle())
+                    .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(voice.isMuted ? "Turn Pyll's voice on" : "Mute Pyll's voice")
+            Button { showingRecorder = true } label: {
+                Image(systemName: "waveform.circle.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Color(red: 0.95, green: 0.38, blue: 0.62))
+                    .frame(width: 44, height: 44)
+                    .background(Color.white, in: Circle())
+                    .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("My Voice recordings")
+        }
+        .padding(.top, 18)
+        .padding(.trailing, 44)
+    }
+
+    private var pyll: some View {
+        PyllAnimatedView(mood: mood, talking: voice.isSpeaking && !isThinking)
+            .frame(width: 190, height: 190)
+            .accessibilityLabel("Pyll")
+    }
+
+    private var answerBubble: some View {
+        Text(listener.isListening ? (listener.transcript.isEmpty ? "I’m listening…" : listener.transcript) : (listener.errorMessage ?? answer))
+            .font(.system(size: simple ? 22 : 19, weight: .bold, design: .rounded))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(PyllsTheme.ink)
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 80)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .shadow(color: Color(red: 0.4, green: 0.3, blue: 0.8).opacity(0.15), radius: 10, y: 6)
+    }
+
+    private var micButton: some View {
+        Button { listener.toggle() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: listener.isListening ? "stop.fill" : "mic.fill")
+                    .font(.system(size: 24, weight: .heavy))
+                Text(listener.isListening ? "DONE TALKING" : "TALK TO PYLL")
+                    .font(PyllsTheme.heavy(20))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 16)
+            .background(
+                LinearGradient(colors: listener.isListening ? [.red, .orange] : [Color(red: 0.18, green: 0.62, blue: 0.95), Color(red: 0.55, green: 0.40, blue: 0.95)],
+                               startPoint: .leading, endPoint: .trailing),
+                in: Capsule())
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 5)
+        }
+        .buttonStyle(.plain)
+        .disabled(isThinking)
+        .accessibilityLabel(listener.isListening ? "Stop listening" : "Talk to Pyll")
+    }
+
+    private var promptGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+            ForEach(Array(Self.simplePrompts.enumerated()), id: \.offset) { index, prompt in
+                Button { ask(prompt.0) } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: prompt.1).font(.system(size: 34, weight: .bold))
+                        Text(prompt.0)
+                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 110)
+                    .padding(8)
+                    .background(Self.promptColors[index % Self.promptColors.count], in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .shadow(color: .black.opacity(0.14), radius: 6, y: 4)
+                }
+                .buttonStyle(.plain)
+                .disabled(isThinking)
+            }
+        }
+    }
+
+    private var typedInput: some View {
+        HStack(spacing: 10) {
+            TextField("Type a question", text: $question)
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(Color.white, in: Capsule())
+                .onSubmit(submitTyped)
+            Button(action: submitTyped) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 20, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(PyllsTheme.band, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isThinking)
+            .accessibilityLabel("Ask")
+        }
+    }
+
+    private var conversation: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(history.dropLast().suffix(6).enumerated()), id: \.offset) { _, turn in
+                HStack {
+                    if turn.role == "user" { Spacer(minLength: 40) }
+                    Text(turn.text)
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundStyle(turn.role == "user" ? Color.white : PyllsTheme.ink)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(turn.role == "user" ? PyllsTheme.band : Color.white.opacity(0.85),
+                                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    if turn.role != "user" { Spacer(minLength: 40) }
+                }
+            }
+        }
+    }
+
+    private func submitTyped() {
+        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isThinking else { return }
+        question = ""
+        ask(text)
     }
 
     private func ask(_ text: String) {
+        voice.stop()
         isThinking = true
+        let useAI = PyllAISettings.isActive && !KidSafeAssistant.needsSafetyReply(text)
+        mood = useAI ? .magic : .thinking
+        let past = history
         Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            answer = KidSafeAssistant.reply(to: text)
+            var reply: String
+            var failed = false
+            if useAI {
+                do {
+                    reply = try await PyllAI.reply(to: text, history: past, group: group)
+                } catch PyllAIError.unsafe {
+                    reply = "Hmm, that’s a good one to ask a trusted grown-up. Want a fun fact instead? An octopus has three hearts!"
+                } catch {
+                    reply = KidSafeAssistant.reply(to: text)
+                    failed = true
+                }
+            } else {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                reply = KidSafeAssistant.reply(to: text)
+            }
+            history.append(PyllChatTurn(role: "user", text: text))
+            history.append(PyllChatTurn(role: "assistant", text: reply))
+            if history.count > 12 { history.removeFirst(history.count - 12) }
+            answer = reply
             isThinking = false
-            voice.speak(answer)
+            mood = failed ? .oops : .happy
+            voice.speak(reply)
+            settle(after: 1.6)
         }
     }
 
-    private var typedBody: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                Spacer(minLength: 8)
-
-                PyllCharacter(isThinking: isThinking)
-                    .frame(width: 220, height: 130)
-                    .accessibilityLabel("Pyll assistant")
-
-                ScrollView {
-                    Text(answer)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                }
-                .frame(maxHeight: 150)
-
-                HStack(spacing: 10) {
-                    TextField("Ask a question", text: $question)
-                        .textFieldStyle(.roundedBorder)
-
-                    Button("Ask") {
-                        let submittedQuestion = question
-                        question = ""
-                        isThinking = true
-
-                        Task {
-                            try? await Task.sleep(for: .milliseconds(650))
-                            answer = KidSafeAssistant.reply(to: submittedQuestion)
-                            isThinking = false
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isThinking)
-                }
-                .padding(.bottom, 8)
-            }
-            .padding(.horizontal)
-            .navigationTitle("Ask Pyll")
+    /// Goes back to the idle loop after a reaction clip.
+    private func settle(after seconds: Double) {
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            if !isThinking && !listener.isListening { mood = .idle }
         }
     }
 }
@@ -206,6 +341,12 @@ struct PillEye: View {
 }
 
 struct KidSafeAssistant {
+    /// Private-info and safety questions always get Pyll's built-in reply, never ChatGPT.
+    static func needsSafetyReply(_ question: String) -> Bool {
+        let text = question.lowercased()
+        return ["password", "address", "secret", "hurt", "unsafe", "scared"].contains { text.contains($0) }
+    }
+
     static func reply(to question: String) -> String {
         let text = question.lowercased()
 
@@ -235,20 +376,48 @@ struct KidSafeAssistant {
     }
 }
 
-/// Reads Pyll's answers aloud for Little Kids.
+/// Pyll's voice: reads every answer aloud (can be muted) and reports when it's speaking.
 @MainActor
-final class PyllVoice: ObservableObject {
+final class PyllVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
+    @Published private(set) var isSpeaking = false
+    @Published var isMuted: Bool = UserDefaults.standard.bool(forKey: "pylls.voice.muted") {
+        didSet {
+            UserDefaults.standard.set(isMuted, forKey: "pylls.voice.muted")
+            if isMuted { stop() }
+        }
+    }
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
 
     func speak(_ text: String) {
         synthesizer.stopSpeaking(at: .immediate)
+        guard !isMuted else { return }
+#if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+#endif
         let utterance = AVSpeechUtterance(string: text)
-        utterance.rate = 0.42
-        utterance.pitchMultiplier = 1.15
+        utterance.rate = 0.44
+        utterance.pitchMultiplier = 1.2
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         synthesizer.speak(utterance)
+        isSpeaking = true
     }
 
     func stop() {
         synthesizer.stopSpeaking(at: .immediate)
+        isSpeaking = false
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.isSpeaking = false }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.isSpeaking = false }
     }
 }

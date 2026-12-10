@@ -31,6 +31,8 @@
     </array>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>NSFaceIDUsageDescription</key><string>Pylls uses Face ID to unlock the Grown-ups area.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Pylls uses the microphone so your child can talk to Pyll and record their voice. Recordings stay on this device.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Pylls turns what your child says into a question for Pyll. When the device supports it, this happens on the device.</string>
     <key>NSPhotoLibraryUsageDescription</key><string>Pylls lets a grown-up pick a photo or app-icon picture for a Home tile.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>

@@ -344,6 +344,8 @@ private struct GrownUpsView: View {
             }
 #endif
 
+            PyllAISection()
+
             Section("Security") {
                 if let biometric = ParentBiometricOption.available() {
                     Toggle("Use \(biometric.name) for the Grown-ups area", isOn: $biometricEnabled)

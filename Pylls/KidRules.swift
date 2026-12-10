@@ -324,9 +324,8 @@ struct TimesUpView: View {
                 .ignoresSafeArea()
             VStack(spacing: 22) {
                 Spacer()
-                Image(systemName: "hourglass.bottomhalf.filled")
-                    .font(.system(size: 90, weight: .bold))
-                    .foregroundStyle(PyllsTheme.band)
+                PyllAnimatedView(mood: .alert)
+                    .frame(width: 150, height: 150)
                 Text("TIME’S UP!")
                     .font(PyllsTheme.heavy(48))
                     .foregroundStyle(PyllsTheme.ink)

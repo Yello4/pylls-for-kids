@@ -35,9 +35,13 @@ open Pylls.xcodeproj
 
 Set your own signing team before running on a device. GitHub Actions (`.github/workflows/build.yml`) builds both unsigned on every push to `main` and uploads `Pylls-ipa` (Pylls.ipa), `Pylls-macOS` (Pylls-macOS.zip), and `Pylls-screenshots` (iPhone Simulator screenshots of Home and Search). Debug builds accept `-PyllsStartScreen search|ask|grownups` to open a screen at launch.
 
-## AI assistant
+## Ask Pyll (v1.3)
 
-The starter assistant is local and limited. Before a public release, connect it to a moderated, kid-focused backend. Never place a secret API key directly in the app; keep it on a server and authenticate requests with Sign in with Apple or a parent account.
+- **Talk to Pyll:** tap the microphone and ask out loud. Apple's Speech framework turns it into text (on-device when the device supports it). Nothing is saved.
+- **Pyll talks back:** every answer is read aloud with the system voice; a speaker button mutes it.
+- **Animated Pyll:** `Pylls/Resources/pyll-animations.gif` supplies Pyll's moods (idle, thinking, listening, happy, oops, magic for ChatGPT answers, alert on the Time's up screen).
+- **My Voice:** record clips up to 60 seconds and play them back. Recordings stay in the app's Application Support folder on this device.
+- **Optional ChatGPT (off by default):** in Grown-ups → Pyll AI, a grown-up pastes their own OpenAI API key. It's checked, then saved in this device's Keychain (never in code or the repo). Questions and answers pass OpenAI's moderation check, a kid-safe system prompt keeps replies short, and private-info or safety questions always get Pyll's built-in reply. Without a key, Pyll uses its built-in answers.
 
 ## Games, rules, and learning (v1.0)
 
