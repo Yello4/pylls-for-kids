@@ -90,6 +90,7 @@ struct PyllAnimatedView: View {
                 PyllCharacter(isThinking: mood == .thinking || mood == .magic)
             }
         }
+        .pyllTint()
         .onChange(of: mood) { _ in start = Date() }
         .accessibilityHidden(true)
     }

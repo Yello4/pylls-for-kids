@@ -278,12 +278,28 @@ enum LeaveGate {
 struct LeaveGateSheet: View {
     let request: LeaveGateRequest
     let onDone: () -> Void
+    @State private var useSibling = false
 
     var body: some View {
         NavigationStack {
-            ParentPINView(title: "Leave Pylls for \(request.name)?", autoBiometrics: false) {
-                onDone()
-                request.proceed()
+            Group {
+                if useSibling {
+                    SiblingPINView(title: "Leave Pylls for \(request.name)?") {
+                        onDone()
+                        request.proceed()
+                    }
+                } else {
+                    ParentPINView(title: "Leave Pylls for \(request.name)?", autoBiometrics: false) {
+                        onDone()
+                        request.proceed()
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if SiblingSettings.canApproveLeave {
+                    Button(useSibling ? "Use the Parent PIN" : "\(SiblingSettings.name) PIN instead") { useSibling.toggle() }
+                        .padding(.bottom, 12)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -682,6 +698,7 @@ private struct KidsHome: View {
                 .tracking(1)
                 .foregroundStyle(PyllsTheme.ink)
             Spacer()
+            KidOptionsButton(size: 60, group: .kids)
             GrownUpsLockButton(action: onGrownUps)
         }
     }
@@ -744,6 +761,7 @@ private struct LittleKidsHome: View {
                     PyllLogo()
                         .frame(width: 58, height: 34)
                     Spacer()
+                    KidOptionsButton(size: 50, group: .little)
                     GrownUpsLockButton(size: 64, action: onGrownUps)
                 }
 
@@ -894,6 +912,7 @@ private struct TweensHome: View {
                         .tracking(1)
                         .foregroundStyle(PyllsTheme.ink)
                     Spacer()
+                    KidOptionsButton(size: 42, group: .tweens)
                     GrownUpsLockButton(size: 52, action: onGrownUps)
                 }
 

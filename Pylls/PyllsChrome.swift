@@ -62,6 +62,7 @@ struct PyllLogo: View {
             Capsule()
                 .fill(LinearGradient(colors: [PyllsTheme.pyllTop, PyllsTheme.pyllBottom],
                                      startPoint: .top, endPoint: .bottom))
+                .pyllTint()
                 .overlay(alignment: .leading) {
                     HStack(spacing: h * 0.22) {
                         Capsule().fill(Color.black).frame(width: h * 0.16, height: h * 0.34)

@@ -58,7 +58,9 @@ struct GrownUpsSheet: View {
     }
 }
 
-private struct GrownUpsView: View {
+struct GrownUpsView: View {
+    /// True when an older sibling opened it with their PIN: parent-only parts are hidden.
+    var sibling: Bool = false
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var store: LauncherStore
     @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = ParentBiometricPreference.defaultValue
@@ -324,6 +326,7 @@ private struct GrownUpsView: View {
                 }
             }
 
+            if !sibling {
             Section {
                 Toggle("Grown-up OK to leave Pylls", isOn: $leaveGate)
             } header: {
@@ -370,6 +373,9 @@ private struct GrownUpsView: View {
                 }
             }
 
+            SiblingGrownUpsSection()
+            }
+
             Section("How shortcuts work") {
 #if os(iOS)
                 Text("App shortcuts use URL schemes and only work when that app is installed and supports the link. iOS doesn’t let Pylls list or launch installed apps by name. Websites, link books, and PDF books open inside Pylls. The link pylls://search opens the Search screen.")
@@ -380,10 +386,12 @@ private struct GrownUpsView: View {
 #endif
             }
 
+            if !sibling {
             Section {
                 Button("Lock Grown-ups area", role: .destructive) {
                     model.lockParentControls()
                 }
+            }
             }
         }
         .onAppear {
@@ -394,7 +402,7 @@ private struct GrownUpsView: View {
             }
         }
         }
-        .navigationTitle("Grown-ups")
+        .navigationTitle(sibling ? SiblingSettings.name : "Grown-ups")
 #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

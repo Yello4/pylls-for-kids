@@ -66,9 +66,10 @@ struct FestiveBackground<Normal: View>: View {
 /// Snow over a launcher while the holiday theme is on. Never blocks taps.
 struct HolidaySnowOverlay: View {
     @AppStorage(HolidayTheme.modeKey) private var mode = "auto"
+    @AppStorage(KidOptionKeys.snow) private var kidSnow = true
 
     var body: some View {
-        if HolidayTheme.isActive(mode: mode) {
+        if HolidayTheme.isActive(mode: mode) && kidSnow {
             SnowfallView()
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
