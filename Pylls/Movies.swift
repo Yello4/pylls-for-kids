@@ -166,13 +166,11 @@ struct MoviesView: View {
                         Image(systemName: "popcorn.fill")
                             .font(.system(size: 48))
                             .foregroundStyle(PyllsTheme.band)
-                        Text("NOTHING TO WATCH YET")
+                        Text("Oops! It looks like your Grown-Up hasn’t added any movies yet! Check back later!")
                             .font(PyllsTheme.heavy(18))
                             .foregroundStyle(PyllsTheme.ink)
-                        Text("A grown-up can add movies and shows with the lock button.")
-                            .font(.subheadline)
-                            .foregroundStyle(Color(white: 0.35))
                             .multilineTextAlignment(.center)
+                            .frame(maxWidth: 420)
                     }
                     .padding(.top, 40)
                 }
