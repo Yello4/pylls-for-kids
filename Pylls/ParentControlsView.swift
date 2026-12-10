@@ -3,26 +3,41 @@ import SwiftUI
 import FamilyControls
 #endif
 
-/// The Grown-ups tab: locked behind the Parent PIN (and optional Face ID / Touch ID).
-struct ParentGateView: View {
+/// The Grown-ups area, opened from the lock button on Home and locked behind
+/// the Parent PIN (and optional Face ID / Touch ID). It locks again when closed.
+struct GrownUpsSheet: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
-            if model.parentalModeLocked {
-                ParentPINView {
-                    model.unlockParentControls()
+            Group {
+                if model.parentalModeLocked {
+                    ParentPINView {
+                        model.unlockParentControls()
+                    }
+                } else {
+                    GrownUpsView()
                 }
-            } else {
-                GrownUpsView()
             }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .onDisappear {
+            model.lockParentControls()
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {
                 model.lockParentControls()
             }
         }
+#if os(macOS)
+        .frame(minWidth: 520, minHeight: 640)
+#endif
     }
 }
 
@@ -30,10 +45,20 @@ private struct GrownUpsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var store: LauncherStore
     @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = false
+    @AppStorage(PyllsSettingsKeys.childName) private var childName = PyllsSettingsKeys.defaultChildName
     @State private var showingAddShortcut = false
+    @State private var showingAddBook = false
 
     var body: some View {
         List {
+            Section {
+                TextField("Child’s name", text: $childName)
+            } header: {
+                Text("Child")
+            } footer: {
+                Text("Used in the Home greeting, like “Good morning, \(childName.isEmpty ? "friend" : childName).”")
+            }
+
             Section("Home shortcuts") {
                 if store.shortcuts.isEmpty {
                     Text("No shortcuts yet. Add an app using its link (URL scheme) or a website.")
@@ -55,6 +80,30 @@ private struct GrownUpsView: View {
                     showingAddShortcut = true
                 } label: {
                     Label("Add Shortcut", systemImage: "plus.circle.fill")
+                }
+            }
+
+            Section("Books") {
+                if store.books.isEmpty {
+                    Text("No books yet. Add a book with a title, a link, and an optional cover photo. Books show in Search.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(store.books) { book in
+                        BookRow(book: book) {
+                            store.removeBook(book)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let items = offsets.map { store.books[$0] }
+                        items.forEach(store.removeBook)
+                    }
+                    .onMove(perform: store.moveBooks)
+                }
+
+                Button {
+                    showingAddBook = true
+                } label: {
+                    Label("Add Book", systemImage: "book.closed.fill")
                 }
             }
 
@@ -87,10 +136,10 @@ private struct GrownUpsView: View {
 
             Section("How shortcuts work") {
 #if os(iOS)
-                Text("App shortcuts use URL schemes and only work when that app is installed and supports the link. iOS doesn’t let Pylls list or launch installed apps by name. Websites open inside Pylls.")
+                Text("App shortcuts use URL schemes and only work when that app is installed and supports the link. iOS doesn’t let Pylls list or launch installed apps by name. Websites and books open inside Pylls. The link pylls://search opens the Search screen.")
                 Text("The Parent PIN protects this area, but iOS won’t let an app require its own PIN when someone presses Home or switches apps. To keep your child in Pylls, use Guided Access (Settings → Accessibility → Guided Access), then triple-click the side button in Pylls and tap Start.")
 #else
-                Text("App shortcuts use URL schemes and open in the matching Mac app when one is installed. Websites open in your default browser.")
+                Text("App shortcuts use URL schemes and open in the matching Mac app when one is installed. Websites and books open in your default browser. The link pylls://search opens the Search screen.")
                 Text("Screen Time controls are only available in the iPhone and iPad version of Pylls. On a Mac, use System Settings → Screen Time.")
 #endif
             }
@@ -114,6 +163,11 @@ private struct GrownUpsView: View {
                 store.add(shortcut, tileImageData: tileImageData)
             }
         }
+        .sheet(isPresented: $showingAddBook) {
+            AddBookView { book, coverImageData in
+                store.addBook(book, coverImageData: coverImageData)
+            }
+        }
     }
 }
 
@@ -123,7 +177,8 @@ private struct ShortcutRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ShortcutIconView(shortcut: shortcut, size: 40)
+            ShortcutIconView(shortcut: shortcut)
+                .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(shortcut.name).font(.headline)
                 Text(shortcut.urlString)
@@ -138,6 +193,36 @@ private struct ShortcutRow: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Remove \(shortcut.name)")
+#endif
+        }
+        .contextMenu {
+            Button("Remove", role: .destructive, action: onRemove)
+        }
+    }
+}
+
+private struct BookRow: View {
+    let book: KidBook
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            BookCoverView(book: book)
+                .frame(width: 30, height: 45)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(book.title).font(.headline)
+                Text(book.urlString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+#if os(macOS)
+            Spacer()
+            Button(role: .destructive, action: onRemove) {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Remove \(book.title)")
 #endif
         }
         .contextMenu {

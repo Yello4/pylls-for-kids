@@ -11,30 +11,18 @@ struct PyllsApp: App {
                 .environmentObject(appModel)
                 .environmentObject(launcher)
 #if os(macOS)
-                .frame(minWidth: 520, minHeight: 620)
+                .frame(minWidth: 520, minHeight: 760)
 #endif
         }
     }
 }
 
+/// Pylls has no tab bar: Home is the root; Search is pushed from its tile,
+/// Ask Pyll opens from the bottom bar, and Grown-ups opens from the lock button.
 struct RootView: View {
-    @State private var selection = DebugLaunch.startScreen ?? "home"
-
     var body: some View {
-        TabView(selection: $selection) {
-            HomeView()
-                .tabItem { Label("Home", systemImage: "house.fill") }
-                .tag("home")
-
-            AIView()
-                .tabItem { Label("Ask Pyll", systemImage: "sparkles") }
-                .tag("ask")
-
-            ParentGateView()
-                .tabItem { Label("Grown-ups", systemImage: "lock.fill") }
-                .tag("grownups")
-        }
-        .tint(.blue)
+        HomeView()
+            .tint(PyllsTheme.band)
     }
 }
 

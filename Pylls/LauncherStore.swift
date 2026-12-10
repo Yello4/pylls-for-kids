@@ -42,18 +42,56 @@ enum ShortcutImageStore {
     }
 }
 
+/// Tile fills. Each entry is a top/bottom gradient pair; indices are stored in shortcuts and books.
 enum LauncherPalette {
-    static let colors: [Color] = [
-        Color(red: 0.25, green: 0.62, blue: 0.93),
-        Color(red: 0.98, green: 0.51, blue: 0.32),
-        Color(red: 0.48, green: 0.70, blue: 0.39),
-        Color(red: 0.65, green: 0.48, blue: 0.88),
-        Color(red: 0.95, green: 0.68, blue: 0.24),
-        Color(red: 0.27, green: 0.72, blue: 0.68)
+    private static let swatches: [(Color, Color)] = [
+        (Color(red: 0.25, green: 0.62, blue: 0.93), Color(red: 0.18, green: 0.52, blue: 0.86)),
+        (Color(red: 0.98, green: 0.51, blue: 0.32), Color(red: 0.93, green: 0.42, blue: 0.24)),
+        (Color(red: 0.48, green: 0.70, blue: 0.39), Color(red: 0.39, green: 0.61, blue: 0.31)),
+        (Color(red: 0.65, green: 0.48, blue: 0.88), Color(red: 0.55, green: 0.38, blue: 0.80)),
+        (Color(red: 0.95, green: 0.68, blue: 0.24), Color(red: 0.90, green: 0.58, blue: 0.16)),
+        (Color(red: 0.27, green: 0.72, blue: 0.68), Color(red: 0.20, green: 0.62, blue: 0.58)),
+        // Mockup colors: red (video / games), royal blue (shows), indigo-purple (search).
+        (Color(red: 0.91, green: 0.17, blue: 0.16), Color(red: 0.78, green: 0.10, blue: 0.11)),
+        (Color(red: 0.16, green: 0.25, blue: 0.80), Color(red: 0.13, green: 0.20, blue: 0.72)),
+        (Color(red: 0.19, green: 0.13, blue: 0.88), Color(red: 0.42, green: 0.36, blue: 0.86))
     ]
 
+    static let red = 6
+    static let royalBlue = 7
+    static let searchPurple = 8
+
+    static var indices: Range<Int> { swatches.indices }
+
+    private static func swatch(at index: Int) -> (Color, Color) {
+        swatches[((index % swatches.count) + swatches.count) % swatches.count]
+    }
+
     static func color(at index: Int) -> Color {
-        colors[((index % colors.count) + colors.count) % colors.count]
+        swatch(at: index).0
+    }
+
+    static func gradient(at index: Int) -> LinearGradient {
+        let pair = swatch(at: index)
+        return LinearGradient(colors: [pair.0, pair.1], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// A book a grown-up added: opens its link; shows an optional cover photo.
+struct KidBook: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var title: String
+    var urlString: String
+    var colorIndex: Int
+    var coverImageFilename: String? = nil
+}
+
+/// Internal links handled by Pylls itself rather than another app.
+enum PyllsLink {
+    static let search = "pylls://search"
+
+    static func isSearch(_ urlString: String) -> Bool {
+        urlString.lowercased().hasPrefix(search)
     }
 }
 
@@ -61,16 +99,41 @@ enum LauncherPalette {
 @MainActor
 final class LauncherStore: ObservableObject {
     @Published private(set) var shortcuts: [KidAppShortcut] = []
+    @Published private(set) var books: [KidBook] = []
 
-    private let storageKey = "pylls.shortcuts.v1"
+    private let shortcutsKey = "pylls.shortcuts.v1"
+    private let booksKey = "pylls.books.v1"
+    private let seededKey = "pylls.defaults-seeded.v1"
+
+    static let defaultShortcuts: [KidAppShortcut] = [
+        KidAppShortcut(name: "YouTube Kids", urlString: "https://www.youtubekids.com",
+                       symbol: "play.rectangle.fill", colorIndex: LauncherPalette.red),
+        KidAppShortcut(name: "PBS Kids Go", urlString: "https://pbskids.org",
+                       symbol: "tv.fill", colorIndex: LauncherPalette.royalBlue),
+        KidAppShortcut(name: "Games", urlString: "https://pbskids.org/games",
+                       symbol: "die.face.5.fill", colorIndex: LauncherPalette.red),
+        KidAppShortcut(name: "Search", urlString: PyllsLink.search,
+                       symbol: "magnifyingglass", colorIndex: LauncherPalette.searchPurple)
+    ]
 
     init() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let saved = try? JSONDecoder().decode([KidAppShortcut].self, from: data) else {
-            return
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: shortcutsKey),
+           let saved = try? JSONDecoder().decode([KidAppShortcut].self, from: data) {
+            shortcuts = saved
+        } else if !defaults.bool(forKey: seededKey) {
+            shortcuts = Self.defaultShortcuts
+            persistShortcuts()
         }
-        shortcuts = saved
+        defaults.set(true, forKey: seededKey)
+
+        if let data = defaults.data(forKey: booksKey),
+           let saved = try? JSONDecoder().decode([KidBook].self, from: data) {
+            books = saved
+        }
     }
+
+    // MARK: Shortcuts
 
     @discardableResult
     func add(_ shortcut: KidAppShortcut, tileImageData: Data? = nil) -> Bool {
@@ -80,7 +143,7 @@ final class LauncherStore: ObservableObject {
             savedShortcut.tileImageFilename = filename
         }
         shortcuts.append(savedShortcut)
-        persist()
+        persistShortcuts()
         return true
     }
 
@@ -89,17 +152,51 @@ final class LauncherStore: ObservableObject {
         if let filename = shortcut.tileImageFilename {
             ShortcutImageStore.delete(named: filename)
         }
-        persist()
+        persistShortcuts()
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         shortcuts.move(fromOffsets: source, toOffset: destination)
-        persist()
+        persistShortcuts()
     }
 
-    private func persist() {
+    // MARK: Books
+
+    @discardableResult
+    func addBook(_ book: KidBook, coverImageData: Data? = nil) -> Bool {
+        var savedBook = book
+        if let coverImageData {
+            guard let filename = ShortcutImageStore.save(coverImageData) else { return false }
+            savedBook.coverImageFilename = filename
+        }
+        books.append(savedBook)
+        persistBooks()
+        return true
+    }
+
+    func removeBook(_ book: KidBook) {
+        books.removeAll { $0.id == book.id }
+        if let filename = book.coverImageFilename {
+            ShortcutImageStore.delete(named: filename)
+        }
+        persistBooks()
+    }
+
+    func moveBooks(fromOffsets source: IndexSet, toOffset destination: Int) {
+        books.move(fromOffsets: source, toOffset: destination)
+        persistBooks()
+    }
+
+    // MARK: Persistence
+
+    private func persistShortcuts() {
         guard let data = try? JSONEncoder().encode(shortcuts) else { return }
-        UserDefaults.standard.set(data, forKey: storageKey)
+        UserDefaults.standard.set(data, forKey: shortcutsKey)
+    }
+
+    private func persistBooks() {
+        guard let data = try? JSONEncoder().encode(books) else { return }
+        UserDefaults.standard.set(data, forKey: booksKey)
     }
 }
 

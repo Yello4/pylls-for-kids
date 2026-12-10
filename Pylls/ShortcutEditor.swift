@@ -10,9 +10,7 @@ struct AddShortcutView: View {
     @State private var urlString = ""
     @State private var symbol = "gamecontroller.fill"
     @State private var colorIndex = 0
-    @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoData: Data?
-    @State private var photoPreview: PlatformImage?
     @State private var message: String?
 
     private let symbols = [
@@ -47,31 +45,17 @@ struct AddShortcutView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                tilePictureSection
+                PhotoPickerSection(
+                    title: "Tile picture",
+                    chooseLabel: "Choose a Photo or App Icon",
+                    note: "Choose a photo or an app-icon image saved in Photos. This changes the tile picture; the app link above still controls what opens.",
+                    photoData: $photoData,
+                    onError: { message = $0 }
+                )
                 builtInSymbolSection
 
                 Section("Tile color") {
-                    HStack(spacing: 16) {
-                        ForEach(LauncherPalette.colors.indices, id: \.self) { index in
-                            Button {
-                                colorIndex = index
-                            } label: {
-                                Circle()
-                                    .fill(LauncherPalette.color(at: index))
-                                    .frame(width: 32, height: 32)
-                                    .overlay {
-                                        if colorIndex == index {
-                                            Image(systemName: "checkmark")
-                                                .font(.caption.bold())
-                                                .foregroundStyle(.white)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Color option \(index + 1)")
-                        }
-                    }
-                    .padding(.vertical, 4)
+                    ColorSwatchPicker(colorIndex: $colorIndex)
                 }
 
                 Section {
@@ -81,7 +65,6 @@ struct AddShortcutView: View {
                 }
             }
             .formStyle(.grouped)
-            .onChange(of: selectedPhoto, perform: loadSelectedPhoto)
             .navigationTitle("Add Shortcut")
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -109,34 +92,6 @@ struct AddShortcutView: View {
 #endif
     }
 
-    private var tilePictureSection: some View {
-        Section("Tile picture") {
-            PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Label(photoPreview == nil ? "Choose a Photo or App Icon" : "Change Photo or App Icon",
-                      systemImage: "photo.on.rectangle.angled")
-            }
-
-            if let previewImage = photoPreview {
-                Image(platformImage: previewImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 88, height: 88)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .accessibilityLabel("Selected tile picture")
-
-                Button("Use a built-in symbol instead") {
-                    selectedPhoto = nil
-                    photoData = nil
-                    photoPreview = nil
-                }
-            }
-
-            Text("Choose a photo or an app-icon image saved in Photos. This changes the tile picture; the app link above still controls what opens.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
     private var builtInSymbolSection: some View {
         Section("Built-in symbol") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
@@ -148,28 +103,13 @@ struct AddShortcutView: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(symbol == item ? Color.white : Color.primary)
                             .frame(width: 42, height: 42)
-                            .background(symbol == item ? LauncherPalette.color(at: colorIndex) : Color.pyllsSecondaryBackground,
-                                        in: RoundedRectangle(cornerRadius: 12))
+                            .background(symbol == item ? AnyShapeStyle(LauncherPalette.gradient(at: colorIndex)) : AnyShapeStyle(Color.pyllsSecondaryBackground),
+                                        in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item)
                 }
             }
-        }
-    }
-
-    private func loadSelectedPhoto(_ item: PhotosPickerItem?) {
-        guard let item else { return }
-        Task {
-            guard let data = try? await item.loadTransferable(type: Data.self),
-                  let optimizedData = PlatformImageTools.optimizedJPEGData(from: data),
-                  let image = PlatformImage(data: optimizedData) else {
-                message = "Couldn’t load that picture. Try another image or choose a built-in symbol."
-                return
-            }
-            photoData = optimizedData
-            photoPreview = image
-            message = nil
         }
     }
 
@@ -240,6 +180,10 @@ struct ShortcutPreset: Identifiable {
 
     var id: String { name }
 
+    static let pylls = [
+        ShortcutPreset(name: "Search", urlString: PyllsLink.search, symbol: "magnifyingglass", colorIndex: LauncherPalette.searchPurple)
+    ]
+
     static let apps = [
         ShortcutPreset(name: "YouTube", urlString: "youtube://", symbol: "play.rectangle.fill", colorIndex: 0),
         ShortcutPreset(name: "Spotify", urlString: "spotify://", symbol: "music.note", colorIndex: 3),
@@ -262,6 +206,12 @@ private struct ShortcutPickerView: View {
 
     var body: some View {
         List {
+            Section("Pylls") {
+                ForEach(ShortcutPreset.pylls) { preset in
+                    presetRow(preset)
+                }
+            }
+
             Section("Apps") {
                 ForEach(ShortcutPreset.apps) { preset in
                     presetRow(preset)
@@ -296,7 +246,7 @@ private struct ShortcutPickerView: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(LauncherPalette.color(at: preset.colorIndex), in: RoundedRectangle(cornerRadius: 12))
+                    .background(LauncherPalette.gradient(at: preset.colorIndex), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(preset.name).font(.headline)
                     Text(preset.urlString)
@@ -312,5 +262,170 @@ private struct ShortcutPickerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Grown-up form for adding a book shown in Search.
+struct AddBookView: View {
+    let onSave: (KidBook, Data?) -> Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var urlString = ""
+    @State private var colorIndex = LauncherPalette.royalBlue
+    @State private var coverData: Data?
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Book details") {
+                    TextField("Title", text: $title)
+                        .nameFieldStyle()
+                    TextField("Link, e.g. https://…", text: $urlString)
+                        .urlFieldStyle()
+                    Text("The link opens when your child taps the book: a reading website, an e-book page, or an app link.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                PhotoPickerSection(
+                    title: "Cover",
+                    chooseLabel: "Choose a Cover Photo",
+                    note: "Optional. Without a photo, the cover shows the title on the color below.",
+                    photoData: $coverData,
+                    onError: { message = $0 }
+                )
+
+                Section("Cover color") {
+                    ColorSwatchPicker(colorIndex: $colorIndex)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Add Book")
+#if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+#endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !AddShortcutView.isValidURL(urlString))
+                }
+            }
+            .alert("Check the book", isPresented: Binding(
+                get: { message != nil },
+                set: { if !$0 { message = nil } }
+            )) {
+                Button("OK", role: .cancel) { message = nil }
+            } message: {
+                Text(message ?? "")
+            }
+        }
+#if os(macOS)
+        .frame(minWidth: 460, minHeight: 520)
+#endif
+    }
+
+    private func save() {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedURL = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty, AddShortcutView.isValidURL(trimmedURL) else {
+            message = "Enter a title and a valid link."
+            return
+        }
+        let book = KidBook(title: trimmedTitle, urlString: trimmedURL, colorIndex: colorIndex)
+        guard onSave(book, coverData) else {
+            message = "The cover couldn’t be saved. Please try again or skip the photo."
+            return
+        }
+        dismiss()
+    }
+}
+
+/// Picks a photo from Photos, resizes it, and hands back JPEG data.
+struct PhotoPickerSection: View {
+    let title: String
+    let chooseLabel: String
+    let note: String
+    @Binding var photoData: Data?
+    let onError: (String) -> Void
+
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var preview: PlatformImage?
+
+    var body: some View {
+        Section(title) {
+            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Label(preview == nil ? chooseLabel : "Change Photo", systemImage: "photo.on.rectangle.angled")
+            }
+
+            if let preview {
+                Image(platformImage: preview)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 88, height: 88)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .accessibilityLabel("Selected picture")
+
+                Button("Remove photo") {
+                    selectedPhoto = nil
+                    photoData = nil
+                    self.preview = nil
+                }
+            }
+
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onChange(of: selectedPhoto) { item in
+            load(item)
+        }
+    }
+
+    private func load(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        Task {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let optimized = PlatformImageTools.optimizedJPEGData(from: data),
+                  let image = PlatformImage(data: optimized) else {
+                onError("Couldn’t load that picture. Try another image.")
+                return
+            }
+            photoData = optimized
+            preview = image
+        }
+    }
+}
+
+/// Row of gradient color circles.
+struct ColorSwatchPicker: View {
+    @Binding var colorIndex: Int
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
+            ForEach(LauncherPalette.indices, id: \.self) { index in
+                Button {
+                    colorIndex = index
+                } label: {
+                    Circle()
+                        .fill(LauncherPalette.gradient(at: index))
+                        .frame(width: 34, height: 34)
+                        .overlay {
+                            if colorIndex == index {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Color option \(index + 1)")
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

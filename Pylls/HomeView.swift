@@ -3,97 +3,22 @@ import SwiftUI
 import SafariServices
 #endif
 
-struct HomeView: View {
-    @EnvironmentObject private var library: LauncherStore
-    @State private var showingLaunchAlert = false
-    @State private var launchMessage = ""
-    @State private var websiteDestination: BrowserDestination?
+/// Opens shortcuts and books: Pylls' own links (Search), websites (in-app on iOS,
+/// default browser on Mac), and app links (URL schemes).
+@MainActor
+final class LinkOpener: ObservableObject {
+    @Published var websiteDestination: BrowserDestination?
+    @Published var showingSearch = false
+    @Published var alertMessage: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 16)]
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Welcome to Pylls")
-                            .font(.largeTitle.bold())
-                            .foregroundStyle(Color.pyllsInk)
-                        Text("Pick something fun to open")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if library.shortcuts.isEmpty {
-                        emptyState
-                    } else {
-                        LazyVGrid(columns: columns, spacing: 16) {
-                            ForEach(library.shortcuts) { shortcut in
-                                Button {
-                                    launch(shortcut)
-                                } label: {
-                                    ShortcutTile(shortcut: shortcut)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    Text("Ask a grown-up if you need help.")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                }
-                .padding()
-            }
-            .background(
-                LinearGradient(
-                    colors: [Color(red: 0.91, green: 0.96, blue: 1.0), Color(red: 0.98, green: 0.95, blue: 1.0)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-            )
-            .navigationTitle("Pylls")
+    func open(_ urlString: String, name: String) {
+        if PyllsLink.isSearch(urlString) {
+            showingSearch = true
+            return
         }
-#if os(iOS)
-        .sheet(item: $websiteDestination) { destination in
-            InAppBrowserView(url: destination.url)
-                .ignoresSafeArea()
-        }
-#endif
-        .alert("Can’t open this app", isPresented: $showingLaunchAlert) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(launchMessage)
-        }
-    }
 
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "square.grid.2x2.fill")
-                .font(.system(size: 48, weight: .medium))
-                .foregroundStyle(Color(red: 0.35, green: 0.57, blue: 0.84))
-                .padding(22)
-                .background(.white.opacity(0.85), in: Circle())
-
-            Text("Your apps will show up here")
-                .font(.title3.bold())
-                .foregroundStyle(Color.pyllsInk)
-            Text("A grown-up can add shortcuts in the Grown-ups tab.")
-                .font(.subheadline)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 270)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-    }
-
-    private func launch(_ shortcut: KidAppShortcut) {
-        guard let url = URL(string: shortcut.urlString) else {
-            launchMessage = "The link for \(shortcut.name) isn’t valid. Ask a grown-up to check it in the Grown-ups tab."
-            showingLaunchAlert = true
+        guard let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            alertMessage = "The link for \(name) isn’t valid. Ask a grown-up to check it in the Grown-ups area."
             return
         }
 
@@ -104,23 +29,191 @@ struct HomeView: View {
         }
 #endif
 
-        // On macOS, websites open in the default browser via the same call.
-        URLLauncher.openAppLink(url) { success in
+        // On macOS, websites open in the default browser through the same call.
+        URLLauncher.openAppLink(url) { [weak self] success in
             if !success {
-                launchMessage = "Check that \(shortcut.name) is installed and that its app link is correct. Apps only open links they support."
-                showingLaunchAlert = true
+                self?.alertMessage = "Check that \(name) is installed and that its app link is correct. Apps only open links they support."
             }
         }
     }
 }
 
-private struct BrowserDestination: Identifiable {
+struct BrowserDestination: Identifiable {
     let id = UUID()
     let url: URL
 }
 
+struct HomeView: View {
+    @EnvironmentObject private var library: LauncherStore
+    @EnvironmentObject private var model: AppModel
+    @StateObject private var opener = LinkOpener()
+    @AppStorage(PyllsSettingsKeys.childName) private var childName = PyllsSettingsKeys.defaultChildName
+    @State private var showingGrownUps = false
+    @State private var showingAsk = false
+
+    private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 22) {
+                    header
+                    greeting
+
+                    if library.shortcuts.isEmpty {
+                        emptyState
+                    } else {
+                        LazyVGrid(columns: columns, spacing: 28) {
+                            ForEach(library.shortcuts) { shortcut in
+                                Button {
+                                    opener.open(shortcut.urlString, name: shortcut.name)
+                                } label: {
+                                    HomeTile(shortcut: shortcut)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(shortcut.name)
+                            }
+                        }
+                        .frame(maxWidth: 560)
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
+            }
+            .background(PyllsTheme.cream.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AskPyllBar { showingAsk = true }
+            }
 #if os(iOS)
-private struct InAppBrowserView: UIViewControllerRepresentable {
+            .toolbar(.hidden, for: .navigationBar)
+#endif
+            .navigationDestination(isPresented: $opener.showingSearch) {
+                SearchView(opener: opener) { showingAsk = true }
+            }
+        }
+#if os(iOS)
+        .sheet(item: $opener.websiteDestination) { destination in
+            InAppBrowserView(url: destination.url)
+                .ignoresSafeArea()
+        }
+#endif
+        .sheet(isPresented: $showingAsk) {
+            AskPyllSheet()
+        }
+        .sheet(isPresented: $showingGrownUps) {
+            GrownUpsSheet()
+                .environmentObject(model)
+                .environmentObject(library)
+        }
+        .onAppear(perform: applyDebugStartScreen)
+        .alert("Can’t open this", isPresented: Binding(
+            get: { opener.alertMessage != nil },
+            set: { if !$0 { opener.alertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { opener.alertMessage = nil }
+        } message: {
+            Text(opener.alertMessage ?? "")
+        }
+    }
+
+    private func applyDebugStartScreen() {
+        switch DebugLaunch.startScreen {
+        case "search": opener.showingSearch = true
+        case "ask": showingAsk = true
+        case "grownups": showingGrownUps = true
+        default: break
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 8) {
+            PyllLogo()
+                .frame(width: 64, height: 38)
+            Text("PYLLS")
+                .font(.system(size: 34, weight: .light))
+                .tracking(1)
+                .foregroundStyle(PyllsTheme.ink)
+            Spacer()
+            Button {
+                showingGrownUps = true
+            } label: {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 84, height: 84)
+                    .background(PyllsTheme.lockBlue, in: Circle())
+                    .shadow(color: Color(red: 0.55, green: 0.40, blue: 0.95).opacity(0.35), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Grown-ups")
+            .accessibilityHint("Opens parent settings, protected by a PIN")
+        }
+    }
+
+    private var greeting: some View {
+        TimelineView(.everyMinute) { context in
+            Text(Self.greeting(for: context.date, name: childName))
+                .font(PyllsTheme.heavy(40))
+                .foregroundStyle(PyllsTheme.ink)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    static func greeting(for date: Date, name: String) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let part: String
+        switch hour {
+        case 0..<12: part = "Good morning"
+        case 12..<17: part = "Good afternoon"
+        default: part = "Good evening"
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty ? "\(part)." : "\(part), \(trimmed).").uppercased()
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "square.grid.2x2.fill")
+                .font(.system(size: 48, weight: .medium))
+                .foregroundStyle(PyllsTheme.band)
+            Text("YOUR APPS WILL SHOW UP HERE")
+                .font(PyllsTheme.heavy(18))
+                .foregroundStyle(PyllsTheme.ink)
+            Text("A grown-up can add shortcuts with the lock button.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color(white: 0.35))
+        }
+        .padding(.vertical, 40)
+    }
+}
+
+private struct HomeTile: View {
+    let shortcut: KidAppShortcut
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ShortcutIconView(shortcut: shortcut)
+                .frame(maxWidth: 190)
+            Text(shortcut.name.uppercased())
+                .font(PyllsTheme.heavy(17))
+                .foregroundStyle(PyllsTheme.ink)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .frame(minHeight: 44, alignment: .top)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+#if os(iOS)
+struct InAppBrowserView: UIViewControllerRepresentable {
     let url: URL
 
     func makeUIViewController(context: Context) -> SFSafariViewController {
@@ -130,53 +223,3 @@ private struct InAppBrowserView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) { }
 }
 #endif
-
-struct ShortcutIconView: View {
-    let shortcut: KidAppShortcut
-    let size: CGFloat
-
-    var body: some View {
-        ZStack {
-            LauncherPalette.color(at: shortcut.colorIndex)
-            if let filename = shortcut.tileImageFilename,
-               let image = ShortcutImageStore.image(named: filename) {
-                Image(platformImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: shortcut.symbol)
-                    .font(.system(size: size * 0.45, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
-        .shadow(color: LauncherPalette.color(at: shortcut.colorIndex).opacity(0.25), radius: 10, x: 0, y: 5)
-    }
-}
-
-private struct ShortcutTile: View {
-    let shortcut: KidAppShortcut
-
-    var body: some View {
-        VStack(spacing: 12) {
-            ShortcutIconView(shortcut: shortcut, size: 76)
-
-            Text(shortcut.name)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.pyllsInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, minHeight: 144)
-        .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(.white, lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.06), radius: 12, x: 0, y: 6)
-        .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-    }
-}
-
-extension Color {
-    /// Dark navy text used on the light Home gradient.
-    static let pyllsInk = Color(red: 0.12, green: 0.20, blue: 0.34)
-}
