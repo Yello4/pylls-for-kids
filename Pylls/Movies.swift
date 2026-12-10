@@ -129,7 +129,7 @@ enum VideoFiles {
     }
 }
 
-// MARK: - Kids: Movies & Shows screen
+// MARK: - Kids: Pylls+ (movies & shows)
 
 struct MoviesView: View {
     @ObservedObject var opener: LinkOpener
@@ -160,7 +160,7 @@ struct MoviesView: View {
                     .accessibilityLabel("Back to Home")
                     Spacer()
                 }
-                OutlinedText("Movies & Shows", size: 40)
+                OutlinedText("Pylls+", size: 48)
                 if movies.isEmpty && shows.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "popcorn.fill")
@@ -300,7 +300,7 @@ struct MoviesManagerSection: View {
             .onMove(perform: store.move)
             Button { adding = true } label: { Label("Add Movie or Show", systemImage: "plus.rectangle.on.rectangle") }
         } header: {
-            Text("Movies & Shows")
+            Text("Pylls+ (movies & shows)")
         } footer: {
             Text("Add a link or a video file. Links open inside Pylls, and a link straight to a video (.mp4, .mov, .m3u8) plays in Pylls’ player.")
         }
