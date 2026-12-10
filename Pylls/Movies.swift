@@ -291,7 +291,7 @@ struct MoviesManagerSection: View {
         } header: {
             Text("Movies & Shows")
         } footer: {
-            Text("Add a video file you own, a streaming app link (like disneyplus:// or netflix://), or a website. Websites play inside Pylls; app links leave Pylls and follow your Leaving Pylls setting.")
+            Text("Add a video file you own, a streaming app link (like pbskidsvideo:// or youtubekids://), or a website. Websites play inside Pylls; app links leave Pylls and follow your Leaving Pylls setting.")
         }
         .sheet(isPresented: $adding) { AddVideoSheet() }
     }
@@ -319,8 +319,6 @@ private struct AddVideoSheet: View {
     private let presets: [(String, String, String)] = [
         ("PBS KIDS Video", "pbskidsvideo://", "https://pbskids.org/video"),
         ("YouTube Kids", "youtubekids://", "https://www.youtubekids.com"),
-        ("Disney+", "disneyplus://", "https://www.disneyplus.com"),
-        ("Netflix", "nflx://", "https://www.netflix.com"),
         ("Prime Video", "aiv://", "https://www.primevideo.com"),
         ("Max", "hbomax://", "https://www.max.com"),
         ("Paramount+", "paramountplus://", "https://www.paramountplus.com"),
