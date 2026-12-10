@@ -16,12 +16,10 @@ targets:
     sources:
       - path: Pylls
         excludes: ["Info.plist", "Pylls.entitlements"]
-    info:
-      path: Pylls/Info.plist
-    entitlements:
-      path: Pylls/Pylls.entitlements
     settings:
       base:
+        INFOPLIST_FILE: Pylls/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Pylls/Pylls.entitlements
         PRODUCT_NAME: Pylls
         PRODUCT_BUNDLE_IDENTIFIER: com.yello4.pylls
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -32,10 +30,9 @@ targets:
     sources:
       - path: Pylls
         excludes: ["Info.plist", "Pylls.entitlements"]
-    info:
-      path: Mac/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: Mac/Info.plist
         PRODUCT_NAME: Pylls
         PRODUCT_BUNDLE_IDENTIFIER: com.yello4.pylls
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

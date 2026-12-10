@@ -1,5 +1,5 @@
 import SwiftUI
-#if canImport(SafariServices) && os(iOS)
+#if os(iOS)
 import SafariServices
 #endif
 

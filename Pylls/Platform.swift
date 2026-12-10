@@ -1,15 +1,15 @@
 import SwiftUI
-#if canImport(UIKit)
+#if os(iOS)
 import UIKit
 typealias PlatformImage = UIImage
-#elseif canImport(AppKit)
+#elseif os(macOS)
 import AppKit
 typealias PlatformImage = NSImage
 #endif
 
 extension Image {
     init(platformImage: PlatformImage) {
-#if canImport(UIKit)
+#if os(iOS)
         self.init(uiImage: platformImage)
 #else
         self.init(nsImage: platformImage)
@@ -20,7 +20,7 @@ extension Image {
 extension Color {
     /// A soft grouped-background color that exists on both iOS and macOS.
     static var pyllsSecondaryBackground: Color {
-#if canImport(UIKit)
+#if os(iOS)
         Color(uiColor: .secondarySystemBackground)
 #else
         Color(nsColor: .controlBackgroundColor)
@@ -31,7 +31,7 @@ extension Color {
 enum PlatformImageTools {
     /// Downscales an image to at most `maxDimension` points and re-encodes it as JPEG.
     static func optimizedJPEGData(from data: Data, maxDimension: CGFloat = 512) -> Data? {
-#if canImport(UIKit)
+#if os(iOS)
         guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
         let ratio = min(1, maxDimension / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
@@ -67,7 +67,7 @@ enum URLLauncher {
     /// on macOS it uses the default handler for the scheme.
     @MainActor
     static func openAppLink(_ url: URL, completion: @escaping (Bool) -> Void) {
-#if canImport(UIKit)
+#if os(iOS)
         UIApplication.shared.open(url, options: [:], completionHandler: completion)
 #else
         completion(NSWorkspace.shared.open(url))
