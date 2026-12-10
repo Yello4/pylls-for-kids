@@ -37,6 +37,15 @@ struct RootView: View {
 
 /// Debug-only launch options used by CI screenshots, e.g. `-PyllsStartScreen search`.
 enum DebugLaunch {
+    /// `-PyllsSearchQuery harry` pre-fills Search (CI screenshots).
+    static var searchQuery: String? {
+#if DEBUG
+        UserDefaults.standard.string(forKey: "PyllsSearchQuery")
+#else
+        nil
+#endif
+    }
+
     static var startScreen: String? {
 #if DEBUG
         UserDefaults.standard.string(forKey: "PyllsStartScreen")

@@ -7,7 +7,7 @@ struct SearchView: View {
     let onAsk: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
+    @State private var query = DebugLaunch.searchQuery ?? ""
 
     private let appColumns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 4)
     private let bookColumns = [GridItem(.adaptive(minimum: 110, maximum: 150), spacing: 22)]

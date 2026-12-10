@@ -185,8 +185,15 @@ struct ShortcutIconView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .shadow(color: LauncherPalette.color(at: shortcut.colorIndex).opacity(0.25), radius: 8, x: 0, y: 4)
+        .shadow(color: shadowColor, radius: 8, x: 0, y: 4)
         .accessibilityHidden(true)
+    }
+
+    private var shadowColor: Color {
+        if shortcut.tileImageFilename == nil, BundledArt.image(named: shortcut.assetName) != nil {
+            return Color.black.opacity(0.15)
+        }
+        return LauncherPalette.color(at: shortcut.colorIndex).opacity(0.25)
     }
 }
 

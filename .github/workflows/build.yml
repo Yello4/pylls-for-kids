@@ -96,6 +96,10 @@ jobs:
           xcrun simctl launch "$UDID" com.yello4.pylls -PyllsStartScreen search
           sleep 8
           xcrun simctl io "$UDID" screenshot screenshots/search.png
+          xcrun simctl terminate "$UDID" com.yello4.pylls || true
+          xcrun simctl launch "$UDID" com.yello4.pylls -PyllsStartScreen search -PyllsSearchQuery harry
+          sleep 8
+          xcrun simctl io "$UDID" screenshot screenshots/search-books.png
           ls -la screenshots
 
       - uses: actions/upload-artifact@v4
