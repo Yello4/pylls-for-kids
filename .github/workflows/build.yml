@@ -98,13 +98,22 @@ jobs:
           }
           shot home -PyllsAgeGroup kids
           shot search -PyllsAgeGroup kids -PyllsStartScreen search
-          shot search-books -PyllsAgeGroup kids -PyllsStartScreen search -PyllsSearchQuery harry
+          shot search-books -PyllsAgeGroup tweens -PyllsStartScreen search -PyllsSearchQuery harry
           shot 04-little -PyllsAgeGroup little
           shot 04-kids -PyllsAgeGroup kids
           shot 04-tweens -PyllsAgeGroup tweens
           shot 04-ask-little -PyllsAgeGroup little -PyllsStartScreen ask
           shot 04-add -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES
           SHOT_WAIT=16 shot 04-appstore -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsScreenshotAppSearch lingokids
+          # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.
+          xcrun simctl terminate "$UDID" com.yello4.pylls || true
+          xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES
+          sleep 7
+          xcrun simctl io "$UDID" screenshot screenshots/04-reader-page.png || true
+          sleep 5
+          xcrun simctl io "$UDID" screenshot screenshots/04-reader.png || true
+          sleep 1.5
+          xcrun simctl io "$UDID" screenshot screenshots/04-reader-b.png || true
           # Leave the saved age group at the default.
           shot 04-reset -PyllsAgeGroup kids
           rm -f screenshots/04-reset.png

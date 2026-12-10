@@ -349,13 +349,22 @@ private struct BookRow: View {
     let book: KidBook
     let onRemove: () -> Void
 
+    private var detail: String {
+        var text = book.isPDF ? "PDF · opens in Pylls" : book.urlString
+        if let groups = book.ageGroups {
+            let names = groups.compactMap { AgeGroup(rawValue: $0)?.title }
+            text += " · " + names.joined(separator: ", ") + " only"
+        }
+        return text
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             BookCoverView(book: book)
                 .frame(width: 30, height: 45)
             VStack(alignment: .leading, spacing: 3) {
                 Text(book.title).font(.headline)
-                Text(book.isPDF ? "PDF · opens in Pylls" : book.urlString)
+                Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

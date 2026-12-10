@@ -7,6 +7,7 @@ struct SearchView: View {
     let onAsk: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
     @State private var query = DebugLaunch.searchQuery ?? ""
 
     private let appColumns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 4)
@@ -24,7 +25,7 @@ struct SearchView: View {
     }
 
     private var books: [KidBook] {
-        library.books.filter { trimmedQuery.isEmpty || $0.title.localizedCaseInsensitiveContains(trimmedQuery) }
+        library.books(for: AgeGroup(rawValue: ageGroupRaw) ?? .default).filter { trimmedQuery.isEmpty || $0.title.localizedCaseInsensitiveContains(trimmedQuery) }
     }
 
     var body: some View {

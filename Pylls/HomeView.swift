@@ -31,7 +31,7 @@ final class LinkOpener: ObservableObject {
                 alertMessage = "This book’s file is missing. Ask a grown-up to add it again."
                 return
             }
-            pdfDestination = PDFDestination(url: url, title: book.title)
+            pdfDestination = PDFDestination(url: url, title: book.title, fileName: file)
             return
         }
         open(book.urlString, name: book.title)
@@ -218,6 +218,12 @@ struct HomeView: View {
         case "search": opener.showingSearch = true
         case "ask": showingAsk = true
         case "grownups": showingGrownUps = true
+#if DEBUG
+        case "reader":
+            if let url = DebugSamplePDF.make() {
+                opener.pdfDestination = PDFDestination(url: url, title: "Sample", fileName: "debug-sample.pdf")
+            }
+#endif
         default: break
         }
     }
@@ -505,7 +511,8 @@ private struct TweensHome: View {
     }
 
     private var books: [KidBook] {
-        term.isEmpty ? library.books : library.books.filter { $0.title.localizedCaseInsensitiveContains(term) }
+        let visible = library.books(for: .tweens)
+        return term.isEmpty ? visible : visible.filter { $0.title.localizedCaseInsensitiveContains(term) }
     }
 
     var body: some View {

@@ -61,53 +61,261 @@ struct PDFDestination: Identifiable {
     let id = UUID()
     let url: URL
     let title: String
+    /// Used to remember the last page read.
+    let fileName: String
 }
 
-/// Holds the PDFView so the big page buttons can turn pages.
+/// Last page read, per book file.
+enum PDFReadingPosition {
+    private static func key(_ fileName: String) -> String { "pylls.pdf-last-page.\(fileName)" }
+
+    static func page(for fileName: String) -> Int {
+        UserDefaults.standard.integer(forKey: key(fileName))
+    }
+
+    static func save(_ page: Int, for fileName: String) {
+        UserDefaults.standard.set(page, forKey: key(fileName))
+    }
+}
+
+/// Lets the big page buttons (and debug screenshots) turn pages in either reader.
 @MainActor
 final class PDFReaderController: ObservableObject {
-    weak var view: PDFView?
+    var goNext: (() -> Void)?
+    var goPrevious: (() -> Void)?
 
-    func next() { view?.goToNextPage(nil) }
-    func previous() { view?.goToPreviousPage(nil) }
+    func next() { goNext?() }
+    func previous() { goPrevious?() }
+}
+
+enum PDFPageRenderer {
+    /// Renders one page to fit `size` (points) at the screen's scale.
+    static func image(for page: PDFPage, fitting size: CGSize, scale: CGFloat) -> PlatformImage {
+        let pixelSize = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
+        return page.thumbnail(of: pixelSize, for: .cropBox)
+    }
 }
 
 #if os(iOS)
-struct PDFKitView: UIViewRepresentable {
-    let url: URL
-    let controller: PDFReaderController
+/// One page of the book, drawn from PDFKit. `index` past the last page is a blank back page.
+final class PDFPageController: UIViewController {
+    let document: PDFDocument
+    let index: Int
+    private let imageView = UIImageView()
+    private var renderedSize: CGSize = .zero
 
-    func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.document = PDFDocument(url: url)
-        view.autoScales = true
-        view.displayMode = .singlePage
-        view.displayDirection = .horizontal
-        view.usePageViewController(true, withViewOptions: nil)
-        view.backgroundColor = UIColor(PyllsTheme.cream)
-        controller.view = view
-        return view
+    init(document: PDFDocument, index: Int) {
+        self.document = document
+        self.index = index
+        super.init(nibName: nil, bundle: nil)
     }
 
-    func updateUIView(_ view: PDFView, context: Context) { }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .white
+        imageView.contentMode = .scaleAspectFit
+        imageView.frame = view.bounds
+        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(imageView)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let size = view.bounds.size
+        guard size.width > 0, size.height > 0, size != renderedSize else { return }
+        renderedSize = size
+        if let page = document.page(at: index) {
+            imageView.image = PDFPageRenderer.image(for: page, fitting: size, scale: view.window?.screen.scale ?? 2)
+        } else {
+            imageView.image = nil
+        }
+    }
+}
+
+/// Page-curl book on iPhone/iPad: UIPageViewController(.pageCurl). iPhone shows one page;
+/// iPad in landscape shows two pages with the spine in the middle. Tap the left/right
+/// edge or swipe to turn a page.
+struct PageCurlPDFView: UIViewControllerRepresentable {
+    let document: PDFDocument
+    let twoUp: Bool
+    @Binding var pageIndex: Int
+    let controller: PDFReaderController
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIPageViewController {
+        let spine: UIPageViewController.SpineLocation = twoUp ? .mid : .min
+        let pager = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal,
+                                         options: [.spineLocation: NSNumber(value: spine.rawValue)])
+        pager.isDoubleSided = twoUp
+        pager.dataSource = context.coordinator
+        pager.delegate = context.coordinator
+        pager.view.backgroundColor = .clear
+        context.coordinator.pager = pager
+        context.coordinator.show(startingAt: pageIndex, direction: .forward, animated: false)
+
+        controller.goNext = { [weak coordinator = context.coordinator] in coordinator?.turn(forward: true) }
+        controller.goPrevious = { [weak coordinator = context.coordinator] in coordinator?.turn(forward: false) }
+        return pager
+    }
+
+    func updateUIViewController(_ pager: UIPageViewController, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+        var parent: PageCurlPDFView
+        weak var pager: UIPageViewController?
+
+        init(_ parent: PageCurlPDFView) { self.parent = parent }
+
+        private var pageCount: Int { parent.document.pageCount }
+        /// In two-up, an odd page count gets one blank back page.
+        private var slotCount: Int { parent.twoUp && pageCount % 2 == 1 ? pageCount + 1 : pageCount }
+        private var step: Int { parent.twoUp ? 2 : 1 }
+
+        func page(_ index: Int) -> PDFPageController {
+            PDFPageController(document: parent.document, index: index)
+        }
+
+        func show(startingAt index: Int, direction: UIPageViewController.NavigationDirection, animated: Bool) {
+            guard let pager, pageCount > 0 else { return }
+            var start = min(max(0, index), pageCount - 1)
+            if parent.twoUp { start -= start % 2 }
+            let controllers: [UIViewController] = parent.twoUp ? [page(start), page(start + 1)] : [page(start)]
+            pager.setViewControllers(controllers, direction: direction, animated: animated)
+            report(start)
+        }
+
+        func turn(forward: Bool) {
+            guard let current = pager?.viewControllers?.first as? PDFPageController else { return }
+            let target = current.index + (forward ? step : -step)
+            guard target >= 0, target < slotCount else { return }
+            show(startingAt: target, direction: forward ? .forward : .reverse, animated: true)
+        }
+
+        private func report(_ index: Int) {
+            DispatchQueue.main.async { self.parent.pageIndex = index }
+        }
+
+        func pageViewController(_ pageViewController: UIPageViewController,
+                                viewControllerBefore viewController: UIViewController) -> UIViewController? {
+            guard let current = viewController as? PDFPageController, current.index > 0 else { return nil }
+            return page(current.index - 1)
+        }
+
+        func pageViewController(_ pageViewController: UIPageViewController,
+                                viewControllerAfter viewController: UIViewController) -> UIViewController? {
+            guard let current = viewController as? PDFPageController, current.index + 1 < slotCount else { return nil }
+            return page(current.index + 1)
+        }
+
+        func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
+                                previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
+            guard completed, let first = pageViewController.viewControllers?.first as? PDFPageController else { return }
+            report(first.index)
+        }
+    }
 }
 #else
-struct PDFKitView: NSViewRepresentable {
-    let url: URL
+/// Mac book: the page turns with a 3D flip around its left edge (about 0.5 s).
+/// Arrow keys and the big buttons turn pages.
+struct MacFlipPDFView: View {
+    let document: PDFDocument
+    @Binding var pageIndex: Int
     let controller: PDFReaderController
 
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.document = PDFDocument(url: url)
-        view.autoScales = true
-        view.displayMode = .singlePage
-        view.displayDirection = .horizontal
-        view.backgroundColor = NSColor(PyllsTheme.cream)
-        controller.view = view
-        return view
+    private enum Turn { case forward(from: Int, to: Int), backward(from: Int, to: Int) }
+
+    @State private var turn: Turn?
+    @State private var angle: Double = 0
+    private let duration = 0.5
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = pageSize(in: geo.size)
+            ZStack {
+                pageImage(baseIndex, size: size)
+                if let top = topIndex {
+                    pageImage(top, size: size)
+                        .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0),
+                                          anchor: .leading, perspective: 0.6)
+                        .shadow(color: .black.opacity(0.25), radius: 12, x: 6)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.vertical, 30)
+        .onAppear {
+            controller.goNext = { flip(forward: true) }
+            controller.goPrevious = { flip(forward: false) }
+        }
     }
 
-    func updateNSView(_ view: PDFView, context: Context) { }
+    private var baseIndex: Int {
+        switch turn {
+        case .forward(_, let to): return to
+        case .backward(let from, _): return from
+        case nil: return pageIndex
+        }
+    }
+
+    private var topIndex: Int? {
+        switch turn {
+        case .forward(let from, _): return from
+        case .backward(_, let to): return to
+        case nil: return nil
+        }
+    }
+
+    private func pageSize(in available: CGSize) -> CGSize {
+        guard let page = document.page(at: max(0, min(pageIndex, document.pageCount - 1))) else { return available }
+        let bounds = page.bounds(for: .cropBox)
+        let ratio = bounds.width / max(bounds.height, 1)
+        var height = available.height
+        var width = height * ratio
+        if width > available.width {
+            width = available.width
+            height = width / max(ratio, 0.01)
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    @ViewBuilder
+    private func pageImage(_ index: Int, size: CGSize) -> some View {
+        if let page = document.page(at: index) {
+            Image(nsImage: PDFPageRenderer.image(for: page, fitting: size, scale: NSScreen.main?.backingScaleFactor ?? 2))
+                .resizable()
+                .scaledToFit()
+                .frame(width: size.width, height: size.height)
+                .background(Color.white)
+        } else {
+            Color.white.frame(width: size.width, height: size.height)
+        }
+    }
+
+    private func flip(forward: Bool) {
+        guard turn == nil else { return }
+        let target = pageIndex + (forward ? 1 : -1)
+        guard target >= 0, target < document.pageCount else { return }
+        if forward {
+            angle = 0
+            turn = .forward(from: pageIndex, to: target)
+            withAnimation(.easeInOut(duration: duration)) { angle = -90 }
+        } else {
+            angle = -90
+            turn = .backward(from: pageIndex, to: target)
+            withAnimation(.easeInOut(duration: duration)) { angle = 0 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            pageIndex = target
+            turn = nil
+            angle = 0
+        }
+    }
 }
 #endif
 
@@ -116,12 +324,19 @@ struct PDFReaderView: View {
     let destination: PDFDestination
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = PDFReaderController()
+    @State private var document: PDFDocument?
+    @State private var pageIndex = 0
 
     var body: some View {
         ZStack {
             PyllsTheme.cream.ignoresSafeArea()
-            PDFKitView(url: destination.url, controller: controller)
-                .ignoresSafeArea(edges: .bottom)
+            if let document {
+                reader(document)
+            } else {
+                Text("This book couldn’t be opened.")
+                    .font(PyllsTheme.heavy(20))
+                    .foregroundStyle(PyllsTheme.ink)
+            }
         }
         .overlay(alignment: .topLeading) {
             Button { dismiss() } label: {
@@ -134,23 +349,62 @@ struct PDFReaderView: View {
             }
             .buttonStyle(.plain)
             .padding(16)
+            .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Close book")
         }
         .overlay(alignment: .bottom) {
             HStack {
-                pageButton("chevron.left", label: "Previous page") { controller.previous() }
+                pageButton("chevron.left", label: "Previous page", key: .leftArrow) { controller.previous() }
                 Spacer()
-                pageButton("chevron.right", label: "Next page") { controller.next() }
+                if let document {
+                    Text("\(min(pageIndex + 1, document.pageCount)) / \(document.pageCount)")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(PyllsTheme.ink.opacity(0.6))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Color.white.opacity(0.85), in: Capsule())
+                }
+                Spacer()
+                pageButton("chevron.right", label: "Next page", key: .rightArrow) { controller.next() }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
+        .onAppear(perform: load)
+        .onChange(of: pageIndex) { PDFReadingPosition.save($0, for: destination.fileName) }
 #if os(macOS)
         .frame(minWidth: 820, minHeight: 680)
 #endif
     }
 
-    private func pageButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    @ViewBuilder
+    private func reader(_ document: PDFDocument) -> some View {
+#if os(iOS)
+        GeometryReader { geo in
+            let twoUp = UIDevice.current.userInterfaceIdiom == .pad && geo.size.width > geo.size.height
+            PageCurlPDFView(document: document, twoUp: twoUp, pageIndex: $pageIndex, controller: controller)
+                .id(twoUp)
+                .padding(.horizontal, twoUp ? 24 : 8)
+                .padding(.top, 92)
+                .padding(.bottom, 96)
+        }
+#else
+        MacFlipPDFView(document: document, pageIndex: $pageIndex, controller: controller)
+            .padding(.horizontal, 40)
+            .padding(.bottom, 70)
+#endif
+    }
+
+    private func load() {
+        guard document == nil else { return }
+        document = PDFDocument(url: destination.url)
+        let saved = PDFReadingPosition.page(for: destination.fileName)
+        pageIndex = min(max(0, saved), max(0, (document?.pageCount ?? 1) - 1))
+#if DEBUG
+        DebugSamplePDF.scheduleScreenshotFlip(controller)
+#endif
+    }
+
+    private func pageButton(_ symbol: String, label: String, key: KeyEquivalent, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 26, weight: .heavy))
@@ -160,9 +414,63 @@ struct PDFReaderView: View {
                 .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(key, modifiers: [])
         .accessibilityLabel(label)
     }
 }
+
+#if DEBUG
+/// CI only: an original 5-page test PDF (no real book is ever bundled or committed),
+/// and an optional slowed-down page turn so a screenshot can catch it mid-flip.
+enum DebugSamplePDF {
+    static func make() -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("debug-sample.pdf")
+#if os(iOS)
+        let bounds = CGRect(x: 0, y: 0, width: 420, height: 600)
+        let colors: [UIColor] = [.systemBlue, .systemOrange, .systemGreen, .systemPurple, .systemRed]
+        let renderer = UIGraphicsPDFRenderer(bounds: bounds)
+        do {
+            try renderer.writePDF(to: url) { context in
+                for number in 1...5 {
+                    context.beginPage()
+                    let color = colors[number - 1]
+                    color.withAlphaComponent(0.15).setFill()
+                    UIRectFill(bounds)
+                    color.setFill()
+                    UIBezierPath(ovalIn: CGRect(x: 110, y: 150, width: 200, height: 200)).fill()
+                    UIBezierPath(rect: CGRect(x: 60, y: 420, width: 300, height: 24)).fill()
+                    let text = "Page \(number)" as NSString
+                    text.draw(at: CGPoint(x: 120, y: 60), withAttributes: [
+                        .font: UIFont.systemFont(ofSize: 54, weight: .heavy),
+                        .foregroundColor: UIColor.black
+                    ])
+                }
+            }
+            PDFReadingPosition.save(0, for: "debug-sample.pdf")
+            return url
+        } catch {
+            return nil
+        }
+#else
+        return nil
+#endif
+    }
+
+    /// `-PyllsScreenshotFlip YES`: after 8 s, slow animations way down and turn the page.
+    @MainActor
+    static func scheduleScreenshotFlip(_ controller: PDFReaderController) {
+        guard UserDefaults.standard.bool(forKey: "PyllsScreenshotFlip") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+#if os(iOS)
+            for scene in UIApplication.shared.connectedScenes {
+                (scene as? UIWindowScene)?.windows.forEach { $0.layer.speed = 0.06 }
+            }
+#endif
+            controller.next()
+        }
+    }
+}
+#endif
 
 /// Grown-up flow: pick a .pdf, check the cover made from page 1, edit the title, save.
 struct AddPDFBookView: View {

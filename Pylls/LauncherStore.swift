@@ -167,8 +167,14 @@ struct KidBook: Identifiable, Codable, Equatable, Sendable {
     /// A PDF a grown-up imported, stored in Application Support/Books. Opens in the
     /// in-app reader instead of `urlString`. (Optional, so older saved books still decode.)
     var localFileName: String? = nil
+    /// Age groups (AgeGroup raw values) that see this book. nil = every group.
+    var ageGroups: [String]? = nil
 
     var isPDF: Bool { localFileName != nil }
+
+    func isVisible(for group: AgeGroup) -> Bool {
+        ageGroups?.contains(group.rawValue) ?? true
+    }
 }
 
 /// Internal links handled by Pylls itself rather than another app.
@@ -227,8 +233,12 @@ final class LauncherStore: ObservableObject {
     nonisolated static let defaultBooks: [KidBook] = [
         KidBook(title: "Harry Potter and the Sorcerer’s Stone",
                 urlString: "https://www.google.com/search?q=Harry+Potter+and+the+Sorcerer%27s+Stone",
-                colorIndex: 1, assetName: "book-harrypotter")
+                colorIndex: 1, assetName: "book-harrypotter", ageGroups: ["tweens"])
     ]
+
+    func books(for group: AgeGroup) -> [KidBook] {
+        books.filter { $0.isVisible(for: group) }
+    }
 
     private let ageGroupsMigratedKey = "pylls.age-groups-migrated.v1"
 
@@ -311,6 +321,14 @@ final class LauncherStore: ObservableObject {
         if let data = defaults.data(forKey: booksKey),
            let saved = try? JSONDecoder().decode([KidBook].self, from: data) {
             books = saved
+            // The built-in Harry Potter book is for Tweens (9–12) only.
+            if !defaults.bool(forKey: "pylls.books-age-migrated.v1") {
+                defaults.set(true, forKey: "pylls.books-age-migrated.v1")
+                for index in books.indices where books[index].assetName == "book-harrypotter" && books[index].ageGroups == nil && books[index].localFileName == nil {
+                    books[index].ageGroups = ["tweens"]
+                }
+                persistBooks()
+            }
         } else if !defaults.bool(forKey: booksSeededKey) {
             books = Self.defaultBooks
             persistBooks()
