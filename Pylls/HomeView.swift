@@ -70,7 +70,8 @@ final class LinkOpener: ObservableObject {
     private func openInsidePylls(_ urlString: String, name: String, fallback: URL?) {
         if let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)), URLLauncher.isWebsite(url) {
             websiteDestination = BrowserDestination(url: url)
-        } else if let fallback, URLLauncher.isWebsite(fallback) {
+        } else if let fallback, URLLauncher.isWebsite(fallback), fallback.host?.lowercased() != "apps.apple.com" {
+            // An App Store page is a hand-off to another app, so it isn't a useful backup here.
             websiteDestination = BrowserDestination(url: fallback)
         } else {
             alertMessage = "\(name) is another app. Ask a grown-up to open it for you."
