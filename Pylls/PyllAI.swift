@@ -7,9 +7,14 @@ import Security
 /// app's code, the repo, or UserDefaults.
 enum PyllKeychain {
     private static let service = "com.yello4.pylls.openai"
-    private static let account = "api-key"
+    /// The key for the provider the grown-up chose.
+    static func read() -> String? { read(for: PyllAISettings.provider) }
+    @discardableResult
+    static func save(_ key: String) -> Bool { save(key, for: PyllAISettings.provider) }
+    static func delete() { delete(for: PyllAISettings.provider) }
 
-    static func read() -> String? {
+    static func read(for provider: PyllAIProvider) -> String? {
+        let account = provider.keychainAccount
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -25,8 +30,9 @@ enum PyllKeychain {
     }
 
     @discardableResult
-    static func save(_ key: String) -> Bool {
-        delete()
+    static func save(_ key: String, for provider: PyllAIProvider) -> Bool {
+        let account = provider.keychainAccount
+        delete(for: provider)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -37,7 +43,8 @@ enum PyllKeychain {
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
 
-    static func delete() {
+    static func delete(for provider: PyllAIProvider) {
+        let account = provider.keychainAccount
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -47,9 +54,83 @@ enum PyllKeychain {
     }
 }
 
+/// Where Pyll's AI answers come from. Every service here speaks the OpenAI-style
+/// chat API, so any key works: pick a preset, or "Other" with its own URL and model.
+enum PyllAIProvider: String, CaseIterable, Identifiable, Sendable {
+    case openAI = "openai"
+    case vercel = "vercel"
+    case openRouter = "openrouter"
+    case anthropic = "anthropic"
+    case gemini = "gemini"
+    case groq = "groq"
+    case custom = "custom"
+
+    static let customURLKey = "pylls.ai.custom-url.v1"
+    static let customModelKey = "pylls.ai.custom-model.v1"
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .openAI: return "OpenAI (ChatGPT)"
+        case .vercel: return "Vercel AI Gateway"
+        case .openRouter: return "OpenRouter"
+        case .anthropic: return "Anthropic (Claude)"
+        case .gemini: return "Google Gemini"
+        case .groq: return "Groq"
+        case .custom: return "Other (OpenAI-compatible)"
+        }
+    }
+    var keychainAccount: String { self == .openAI ? "api-key" : "\(rawValue)-api-key" }
+    var keyPrompt: String { self == .openAI ? "Paste your OpenAI API key (sk-…)" : "Paste your \(name) API key" }
+    var keyHelp: String {
+        switch self {
+        case .openAI: return "platform.openai.com"
+        case .vercel: return "vercel.com → AI Gateway → API Keys"
+        case .openRouter: return "openrouter.ai/keys"
+        case .anthropic: return "console.anthropic.com"
+        case .gemini: return "aistudio.google.com"
+        case .groq: return "console.groq.com"
+        case .custom: return "your provider’s site"
+        }
+    }
+    var chatURL: String {
+        switch self {
+        case .openAI: return "https://api.openai.com/v1/chat/completions"
+        case .vercel: return "https://ai-gateway.vercel.sh/v1/chat/completions"
+        case .openRouter: return "https://openrouter.ai/api/v1/chat/completions"
+        case .anthropic: return "https://api.anthropic.com/v1/chat/completions"
+        case .gemini: return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        case .groq: return "https://api.groq.com/openai/v1/chat/completions"
+        case .custom:
+            let raw = (UserDefaults.standard.string(forKey: Self.customURLKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if raw.hasSuffix("/chat/completions") { return raw }
+            return raw.hasSuffix("/") ? raw + "chat/completions" : raw + "/chat/completions"
+        }
+    }
+    var model: String {
+        switch self {
+        case .openAI: return "gpt-4o-mini"
+        case .vercel, .openRouter: return "openai/gpt-4o-mini"
+        case .anthropic: return "claude-3-5-haiku-latest"
+        case .gemini: return "gemini-2.0-flash"
+        case .groq: return "llama-3.1-8b-instant"
+        case .custom: return UserDefaults.standard.string(forKey: Self.customModelKey) ?? ""
+        }
+    }
+    /// Only OpenAI has a separate moderation endpoint; others use a model safety check.
+    var hasModerationEndpoint: Bool { self == .openAI }
+    var supportsJSONMode: Bool { self == .openAI || self == .vercel || self == .openRouter }
+}
+
 enum PyllAISettings {
     static let enabledKey = "pylls.ai.enabled.v1"
-    static let model = "gpt-4o-mini"
+    static let providerKey = "pylls.ai.provider.v1"
+    static var model: String { provider.model }
+
+    static var provider: PyllAIProvider {
+        get { PyllAIProvider(rawValue: UserDefaults.standard.string(forKey: providerKey) ?? "") ?? .openAI }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: providerKey) }
+    }
 
     static var isEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: enabledKey) }
@@ -88,7 +169,7 @@ enum PyllAI {
             "max_tokens": 160,
             "temperature": 0.6
         ]
-        let data = try await post("https://api.openai.com/v1/chat/completions", body: body, key: key)
+        let data = try await post(PyllAISettings.provider.chatURL, body: body, key: key)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
@@ -112,16 +193,18 @@ enum PyllAI {
         let body: [String: Any] = [
             "model": PyllAISettings.model,
             "messages": [["role": "user", "content": prompt]],
-            "response_format": ["type": "json_object"],
             "max_tokens": 1800,
             "temperature": 0.7
         ]
-        let data = try await post("https://api.openai.com/v1/chat/completions", body: body, key: key)
+        var requestBody = body
+        if PyllAISettings.provider.supportsJSONMode { requestBody["response_format"] = ["type": "json_object"] }
+        let data = try await post(PyllAISettings.provider.chatURL, body: requestBody, key: key)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
               let content = message["content"] as? String,
-              let inner = try JSONSerialization.jsonObject(with: Data(content.utf8)) as? [String: Any],
+              let start = content.firstIndex(of: "{"), let end = content.lastIndex(of: "}"), start < end,
+              let inner = try JSONSerialization.jsonObject(with: Data(content[start...end].utf8)) as? [String: Any],
               let list = inner["questions"] as? [[String: Any]] else { throw PyllAIError.network }
         let made: [TriviaQuestion] = list.compactMap { entry in
             guard let question = entry["question"] as? String,
@@ -136,16 +219,34 @@ enum PyllAI {
     }
 
     /// Checks a saved key with one small request (used by Grown-ups → Test).
-    static func testKey(_ key: String) async -> Bool {
+    static func testKey(_ key: String, provider: PyllAIProvider = PyllAISettings.provider) async -> Bool {
         do {
-            _ = try await isFlagged("hello", key: key)
+            _ = try await isFlagged("hello", key: key, provider: provider)
             return true
         } catch {
             return false
         }
     }
 
-    private static func isFlagged(_ text: String, key: String) async throws -> Bool {
+    /// OpenAI: the moderation endpoint. Other services have none, so the model itself is asked to classify the text, and anything but SAFE counts as flagged.
+    private static func isFlagged(_ text: String, key: String, provider: PyllAIProvider = PyllAISettings.provider) async throws -> Bool {
+        if !provider.hasModerationEndpoint {
+            let body: [String: Any] = [
+                "model": provider.model,
+                "messages": [
+                    ["role": "system", "content": "You are a child-safety filter for an app used by children aged 2 to 12. Reply with exactly one word: SAFE or UNSAFE. UNSAFE means violent, sexual, hateful, self-harm, drugs, scary, or asking for or giving private information."],
+                    ["role": "user", "content": String(text.prefix(4000))]
+                ],
+                "max_tokens": 3,
+                "temperature": 0
+            ]
+            let data = try await post(provider.chatURL, body: body, key: key)
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let choices = json["choices"] as? [[String: Any]],
+                  let message = choices.first?["message"] as? [String: Any],
+                  let content = message["content"] as? String else { throw PyllAIError.network }
+            return !content.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("SAFE")
+        }
         let body: [String: Any] = ["model": "omni-moderation-latest", "input": text]
         let data = try await post("https://api.openai.com/v1/moderations", body: body, key: key)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -164,7 +265,7 @@ enum PyllAI {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401 { throw PyllAIError.badKey }
+        if status == 401 || status == 403 { throw PyllAIError.badKey }
         guard (200..<300).contains(status) else { throw PyllAIError.network }
         return data
     }
@@ -190,6 +291,9 @@ enum PyllAI {
 
 /// Grown-ups → Pyll AI: paste your own OpenAI key, saved in this device's Keychain.
 struct PyllAISection: View {
+    @State private var provider = PyllAISettings.provider
+    @State private var customURL = UserDefaults.standard.string(forKey: PyllAIProvider.customURLKey) ?? ""
+    @State private var customModel = UserDefaults.standard.string(forKey: PyllAIProvider.customModelKey) ?? ""
     @State private var enabled = PyllAISettings.isEnabled
     @State private var hasKey = PyllKeychain.read() != nil
     @State private var keyText = ""
@@ -198,7 +302,32 @@ struct PyllAISection: View {
 
     var body: some View {
         Section {
-            Toggle("Let Pyll answer with ChatGPT", isOn: $enabled)
+            Picker("AI service", selection: $provider) {
+                ForEach(PyllAIProvider.allCases) { Text($0.name).tag($0) }
+            }
+            .onChange(of: provider) { newValue in
+                PyllAISettings.provider = newValue
+                hasKey = PyllKeychain.read(for: newValue) != nil
+                if !hasKey { enabled = false; PyllAISettings.isEnabled = false }
+                keyText = ""
+                status = nil
+            }
+            if provider == .custom {
+                TextField("API URL, e.g. https://api.example.com/v1", text: $customURL)
+                    .autocorrectionDisabled()
+#if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+#endif
+                    .onChange(of: customURL) { UserDefaults.standard.set($0, forKey: PyllAIProvider.customURLKey) }
+                TextField("Model name", text: $customModel)
+                    .autocorrectionDisabled()
+#if os(iOS)
+                    .textInputAutocapitalization(.never)
+#endif
+                    .onChange(of: customModel) { UserDefaults.standard.set($0, forKey: PyllAIProvider.customModelKey) }
+            }
+            Toggle("Let Pyll answer with AI", isOn: $enabled)
                 .disabled(!hasKey)
                 .onChange(of: enabled) { PyllAISettings.isEnabled = $0 }
 
@@ -216,7 +345,7 @@ struct PyllAISection: View {
                     .buttonStyle(.borderless)
                 }
             } else {
-                SecureField("Paste your OpenAI API key (sk-…)", text: $keyText)
+                SecureField(provider.keyPrompt, text: $keyText)
 #if os(iOS)
                     .textInputAutocapitalization(.never)
 #endif
@@ -227,14 +356,14 @@ struct PyllAISection: View {
                     testing = true
                     status = nil
                     Task {
-                        let ok = await PyllAI.testKey(key)
+                        let ok = await PyllAI.testKey(key, provider: provider)
                         testing = false
-                        if ok, PyllKeychain.save(key) {
+                        if ok, PyllKeychain.save(key, for: provider) {
                             keyText = ""
                             hasKey = true
                             status = "Key works and is saved in this device’s Keychain."
                         } else {
-                            status = "That key didn’t work. Check it at platform.openai.com and try again."
+                            status = "That key didn’t work. Check it at \(provider.keyHelp) and try again."
                         }
                     }
                 }
@@ -246,7 +375,7 @@ struct PyllAISection: View {
         } header: {
             Text("Pyll AI (optional)")
         } footer: {
-            Text("Off by default. When on, your child’s questions to Pyll are sent to OpenAI using your own API key, and you pay OpenAI for that use. Every question and answer is checked with OpenAI’s safety filter first, and Pyll is told to keep answers short and kid-safe. The key stays in this device’s Keychain and is never shared with Pylls. Without a key, Pyll uses its built-in answers.")
+            Text("Off by default. When on, your child’s questions to Pyll are sent to the service you chose (OpenAI, Vercel AI Gateway, OpenRouter, Claude, Gemini, Groq, or any OpenAI-compatible service) using your own API key, and you pay that service. Every question and answer goes through a safety check first (OpenAI’s moderation filter, or a safety check by the model on other services), and Pyll is told to keep answers short and kid-safe. The key stays in this device’s Keychain and is never shared with Pylls. Without a key, Pyll uses its built-in answers.")
         }
     }
 }
