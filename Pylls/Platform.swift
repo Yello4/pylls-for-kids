@@ -66,7 +66,7 @@ enum URLLauncher {
     /// Opens an app link (URL scheme). On iOS this hands off to the target app;
     /// on macOS it uses the default handler for the scheme.
     @MainActor
-    static func openAppLink(_ url: URL, completion: @escaping (Bool) -> Void) {
+    static func openAppLink(_ url: URL, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
 #if os(iOS)
         UIApplication.shared.open(url, options: [:], completionHandler: completion)
 #else
