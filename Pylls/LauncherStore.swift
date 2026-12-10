@@ -185,6 +185,11 @@ struct KidBook: Identifiable, Codable, Equatable, Sendable {
 enum PyllsLink {
     static let search = "pylls://search"
     static let games = "pylls://games"
+    static let watch = "pylls://watch"
+
+    static func isWatch(_ urlString: String) -> Bool {
+        urlString.lowercased().hasPrefix(watch)
+    }
 
     static func isSearch(_ urlString: String) -> Bool {
         urlString.lowercased().hasPrefix(search)
@@ -245,6 +250,10 @@ final class LauncherStore: ObservableObject {
         KidAppShortcut(name: "Bluey", urlString: "https://www.bluey.tv",
                        symbol: "star.fill", colorIndex: 0,
                        assetName: "app-bluey", showOnHome: false)
+        // Movies & Shows (1.3). Last, so Little Kids keeps its first four tiles.
+        KidAppShortcut(name: "Movies & Shows", urlString: PyllsLink.watch,
+                       symbol: "popcorn.fill", colorIndex: LauncherPalette.royalBlue,
+                       ageGroups: ["little", "kids", "tweens"]),
     ]
 
     nonisolated static let defaultBooks: [KidBook] = [
@@ -347,6 +356,16 @@ final class LauncherStore: ObservableObject {
         }
         // Tiles without their own picture get the app's App Store icon once.
         Task { [weak self] in await self?.fetchMissingAppIcons() }
+
+        // 1.3: add the Movies & Shows tile once for people who already had Pylls.
+        if !defaults.bool(forKey: "pylls.movies-tile-added.v1") {
+            defaults.set(true, forKey: "pylls.movies-tile-added.v1")
+            if !shortcuts.contains(where: { PyllsLink.isWatch($0.urlString) }),
+               let tile = Self.defaultShortcuts.first(where: { PyllsLink.isWatch($0.urlString) }) {
+                shortcuts.append(tile)
+                persistShortcuts()
+            }
+        }
 
         // The built-in Games tile used to open pbskids.org/games; it now opens Pylls' Games screen.
         if !defaults.bool(forKey: "pylls.games-tile-migrated.v1") {

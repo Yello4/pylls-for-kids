@@ -327,6 +327,8 @@ struct GrownUpsView: View {
                 }
             }
 
+            MoviesManagerSection()
+
             if !sibling {
             Section {
                 Toggle("Grown-up OK to leave Pylls", isOn: $leaveGate)

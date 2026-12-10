@@ -14,6 +14,7 @@ final class LinkOpener: ObservableObject {
     @Published var pdfDestination: PDFDestination?
     @Published var showingSearch = false
     @Published var showingGames = false
+    @Published var showingMovies = false
     @Published var showingLearn = false
     @Published var showingStickers = false
     /// CI screenshots only: open a holiday activity directly.
@@ -64,6 +65,10 @@ final class LinkOpener: ObservableObject {
     func open(_ shortcut: KidAppShortcut) {
         if PyllsLink.isGames(shortcut.urlString) {
             showingGames = true
+            return
+        }
+        if PyllsLink.isWatch(shortcut.urlString) {
+            showingMovies = true
             return
         }
         if !PyllsLink.isSearch(shortcut.urlString) { log(shortcut.name) }
@@ -458,6 +463,9 @@ struct LauncherPane: View {
             .navigationDestination(isPresented: $opener.showingGames) {
                 GamesView(opener: opener, ageGroup: ageGroup)
             }
+            .navigationDestination(isPresented: $opener.showingMovies) {
+                MoviesView(opener: opener, ageGroup: ageGroup)
+            }
             .navigationDestination(isPresented: $opener.showingLearn) {
                 LearnView()
             }
@@ -554,6 +562,7 @@ struct LauncherPane: View {
         opener.pdfDestination = nil
         opener.showingSearch = false
         opener.showingGames = false
+        opener.showingMovies = false
         opener.showingLearn = false
         opener.showingStickers = false
         opener.showingTree = false
@@ -568,6 +577,7 @@ struct LauncherPane: View {
         case "search": opener.showingSearch = true
         case "ask": showingAsk = true
         case "games": opener.showingGames = true
+        case "watch": opener.showingMovies = true
         case "learn": opener.showingLearn = true
         case "stars": opener.showingStickers = true
 #if DEBUG
