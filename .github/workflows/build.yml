@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -76,25 +77,30 @@ jobs:
       - name: Take Simulator screenshots
         if: steps.simbuild.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 25
         run: |
           set -euo pipefail
           mkdir -p screenshots
+          # Every simctl call gets a time limit so one hung call can't stall the job.
+          t() { local secs="$1"; shift; perl -e 'alarm shift @ARGV; exec @ARGV or die $!' "$secs" "$@"; }
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devices = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
           pick = [d for d in devices if d["name"] == "iPhone 16"] or [d for d in devices if d["name"].startswith("iPhone")]
           print(pick[-1]["udid"])')
           echo "Using simulator $UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
-          xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/Pylls.app
+          t 120 xcrun simctl boot "$UDID" || true
+          t 600 xcrun simctl bootstatus "$UDID" -b
+          t 60 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          t 300 xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/Pylls.app
           shot() {
             local name="$1"; shift
-            xcrun simctl terminate "$UDID" com.yello4.pylls || true
-            xcrun simctl launch "$UDID" com.yello4.pylls "$@"
+            echo "::group::shot $name ($(date -u +%T))"
+            t 60 xcrun simctl terminate "$UDID" com.yello4.pylls || true
+            t 90 xcrun simctl launch "$UDID" com.yello4.pylls "$@" || echo "launch failed or timed out: $name"
             sleep "${SHOT_WAIT:-8}"
-            xcrun simctl io "$UDID" screenshot "screenshots/$name.png" || true
+            t 60 xcrun simctl io "$UDID" screenshot "screenshots/$name.png" || echo "screenshot failed or timed out: $name"
+            echo "::endgroup::"
           }
           shot home -PyllsAgeGroup kids
           shot search -PyllsAgeGroup kids -PyllsStartScreen search
@@ -116,14 +122,14 @@ jobs:
           shot 06-holiday -PyllsAgeGroup kids -PyllsForceHoliday YES
           shot 06-holiday-little -PyllsAgeGroup little -PyllsForceHoliday YES
           # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.
-          xcrun simctl terminate "$UDID" com.yello4.pylls || true
-          xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES
+          t 60 xcrun simctl terminate "$UDID" com.yello4.pylls || true
+          t 90 xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES || true
           sleep 7
-          xcrun simctl io "$UDID" screenshot screenshots/04-reader-page.png || true
+          t 60 xcrun simctl io "$UDID" screenshot screenshots/04-reader-page.png || true
           sleep 5
-          xcrun simctl io "$UDID" screenshot screenshots/04-reader.png || true
+          t 60 xcrun simctl io "$UDID" screenshot screenshots/04-reader.png || true
           sleep 1.5
-          xcrun simctl io "$UDID" screenshot screenshots/04-reader-b.png || true
+          t 60 xcrun simctl io "$UDID" screenshot screenshots/04-reader-b.png || true
           # Leave the saved age group at the default.
           shot 04-reset -PyllsAgeGroup kids
           rm -f screenshots/04-reset.png
@@ -132,25 +138,27 @@ jobs:
       - name: iPad screenshot (dual launchers, stand-in for a foldable unfolded)
         if: steps.simbuild.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           mkdir -p screenshots
+          t() { local secs="$1"; shift; perl -e 'alarm shift @ARGV; exec @ARGV or die $!' "$secs" "$@"; }
           IPAD=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devices = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
           pick = [d for d in devices if d["name"].startswith("iPad mini")] or [d for d in devices if d["name"].startswith("iPad")]
           print(pick[-1]["udid"] if pick else "")')
           test -n "$IPAD"
-          xcrun simctl boot "$IPAD" || true
-          xcrun simctl bootstatus "$IPAD" -b
-          xcrun simctl install "$IPAD" build-sim/Build/Products/Debug-iphonesimulator/Pylls.app
-          xcrun simctl launch "$IPAD" com.yello4.pylls -PyllsForceDual YES
+          t 120 xcrun simctl boot "$IPAD" || true
+          t 600 xcrun simctl bootstatus "$IPAD" -b
+          t 300 xcrun simctl install "$IPAD" build-sim/Build/Products/Debug-iphonesimulator/Pylls.app
+          t 90 xcrun simctl launch "$IPAD" com.yello4.pylls -PyllsForceDual YES
           sleep 10
-          xcrun simctl io "$IPAD" screenshot screenshots/04-duo.png
-          xcrun simctl terminate "$IPAD" com.yello4.pylls || true
-          xcrun simctl launch "$IPAD" com.yello4.pylls -PyllsForceDual YES -PyllsForceHoliday YES
+          t 60 xcrun simctl io "$IPAD" screenshot screenshots/04-duo.png
+          t 60 xcrun simctl terminate "$IPAD" com.yello4.pylls || true
+          t 90 xcrun simctl launch "$IPAD" com.yello4.pylls -PyllsForceDual YES -PyllsForceHoliday YES || true
           sleep 10
-          xcrun simctl io "$IPAD" screenshot screenshots/06-holiday-duo.png || true
+          t 60 xcrun simctl io "$IPAD" screenshot screenshots/06-holiday-duo.png || true
           ls -la screenshots
 
       - uses: actions/upload-artifact@v4
