@@ -1,0 +1,7 @@
+build/
+Payload/
+*.ipa
+Pylls-macOS.zip
+Pylls.xcodeproj/
+.DS_Store
+xcuserdata/

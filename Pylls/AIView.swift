@@ -3,7 +3,7 @@ import SwiftUI
 struct AIView: View {
     @State private var question = ""
     @State private var answer = "Hi! I'm Pyll. Ask me a simple question, or tell me what you're learning."
-    @State private val isThinking = false
+    @State private var isThinking = false
 
     var body: some View {
         NavigationStack {

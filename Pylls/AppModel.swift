@@ -1,11 +1,25 @@
 import SwiftUI
+#if os(iOS)
 import FamilyControls
 import ManagedSettings
+#endif
 
+/// App-wide state: whether the Grown-ups area is unlocked and, on iPhone/iPad,
+/// the Screen Time (Family Controls) selection.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var selectedApps = FamilyActivitySelection()
     @Published var parentalModeLocked = true
+
+    func lockParentControls() {
+        parentalModeLocked = true
+    }
+
+    func unlockParentControls() {
+        parentalModeLocked = false
+    }
+
+#if os(iOS)
+    @Published var selectedApps = FamilyActivitySelection()
 
     private let selectionKey = "PyllsFamilyActivitySelection"
 
@@ -33,4 +47,5 @@ final class AppModel: ObservableObject {
     func clearRestrictions() {
         ManagedSettingsStore().clearAllSettings()
     }
+#endif
 }
