@@ -63,6 +63,18 @@ enum PyllAIProvider: String, CaseIterable, Identifiable, Sendable {
     case anthropic = "anthropic"
     case gemini = "gemini"
     case groq = "groq"
+    case deepSeek = "deepseek"
+    case xAI = "xai"
+    case mistral = "mistral"
+    case perplexity = "perplexity"
+    case together = "together"
+    case fireworks = "fireworks"
+    case cerebras = "cerebras"
+    case huggingFace = "huggingface"
+    case nvidia = "nvidia"
+    case cohere = "cohere"
+    case moonshot = "moonshot"
+    case qwen = "qwen"
     case custom = "custom"
 
     static let customURLKey = "pylls.ai.custom-url.v1"
@@ -77,6 +89,18 @@ enum PyllAIProvider: String, CaseIterable, Identifiable, Sendable {
         case .anthropic: return "Anthropic (Claude)"
         case .gemini: return "Google Gemini"
         case .groq: return "Groq"
+        case .deepSeek: return "DeepSeek"
+        case .xAI: return "xAI (Grok)"
+        case .mistral: return "Mistral"
+        case .perplexity: return "Perplexity"
+        case .together: return "Together AI"
+        case .fireworks: return "Fireworks AI"
+        case .cerebras: return "Cerebras"
+        case .huggingFace: return "Hugging Face"
+        case .nvidia: return "NVIDIA NIM"
+        case .cohere: return "Cohere"
+        case .moonshot: return "Moonshot (Kimi)"
+        case .qwen: return "Alibaba Qwen"
         case .custom: return "Other (OpenAI-compatible)"
         }
     }
@@ -90,6 +114,18 @@ enum PyllAIProvider: String, CaseIterable, Identifiable, Sendable {
         case .anthropic: return "console.anthropic.com"
         case .gemini: return "aistudio.google.com"
         case .groq: return "console.groq.com"
+        case .deepSeek: return "platform.deepseek.com"
+        case .xAI: return "console.x.ai"
+        case .mistral: return "console.mistral.ai"
+        case .perplexity: return "perplexity.ai/settings/api"
+        case .together: return "api.together.ai"
+        case .fireworks: return "fireworks.ai"
+        case .cerebras: return "cloud.cerebras.ai"
+        case .huggingFace: return "huggingface.co/settings/tokens"
+        case .nvidia: return "build.nvidia.com"
+        case .cohere: return "dashboard.cohere.com"
+        case .moonshot: return "platform.moonshot.ai"
+        case .qwen: return "Alibaba Cloud Model Studio"
         case .custom: return "your provider’s site"
         }
     }
@@ -101,19 +137,50 @@ enum PyllAIProvider: String, CaseIterable, Identifiable, Sendable {
         case .anthropic: return "https://api.anthropic.com/v1/chat/completions"
         case .gemini: return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         case .groq: return "https://api.groq.com/openai/v1/chat/completions"
+        case .deepSeek: return "https://api.deepseek.com/chat/completions"
+        case .xAI: return "https://api.x.ai/v1/chat/completions"
+        case .mistral: return "https://api.mistral.ai/v1/chat/completions"
+        case .perplexity: return "https://api.perplexity.ai/chat/completions"
+        case .together: return "https://api.together.xyz/v1/chat/completions"
+        case .fireworks: return "https://api.fireworks.ai/inference/v1/chat/completions"
+        case .cerebras: return "https://api.cerebras.ai/v1/chat/completions"
+        case .huggingFace: return "https://router.huggingface.co/v1/chat/completions"
+        case .nvidia: return "https://integrate.api.nvidia.com/v1/chat/completions"
+        case .cohere: return "https://api.cohere.ai/compatibility/v1/chat/completions"
+        case .moonshot: return "https://api.moonshot.ai/v1/chat/completions"
+        case .qwen: return "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
         case .custom:
             let raw = (UserDefaults.standard.string(forKey: Self.customURLKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if raw.hasSuffix("/chat/completions") { return raw }
             return raw.hasSuffix("/") ? raw + "chat/completions" : raw + "/chat/completions"
         }
     }
+    static func modelKey(_ p: PyllAIProvider) -> String { "pylls.ai.model.\(p.rawValue).v1" }
+    /// The model a grown-up typed for this service, or the preset default.
     var model: String {
+        let typed = (UserDefaults.standard.string(forKey: Self.modelKey(self)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty, self != .custom { return typed }
+        return defaultModel
+    }
+    var defaultModel: String {
         switch self {
         case .openAI: return "gpt-4o-mini"
         case .vercel, .openRouter: return "openai/gpt-4o-mini"
         case .anthropic: return "claude-3-5-haiku-latest"
         case .gemini: return "gemini-2.0-flash"
         case .groq: return "llama-3.1-8b-instant"
+        case .deepSeek: return "deepseek-chat"
+        case .xAI: return "grok-3-mini"
+        case .mistral: return "mistral-small-latest"
+        case .perplexity: return "sonar"
+        case .together: return "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+        case .fireworks: return "accounts/fireworks/models/llama-v3p1-8b-instruct"
+        case .cerebras: return "llama3.1-8b"
+        case .huggingFace: return "meta-llama/Llama-3.1-8B-Instruct"
+        case .nvidia: return "meta/llama-3.1-8b-instruct"
+        case .cohere: return "command-r7b-12-2024"
+        case .moonshot: return "moonshot-v1-8k"
+        case .qwen: return "qwen-plus"
         case .custom: return UserDefaults.standard.string(forKey: Self.customModelKey) ?? ""
         }
     }
@@ -293,6 +360,7 @@ enum PyllAI {
 struct PyllAISection: View {
     @State private var provider = PyllAISettings.provider
     @State private var customURL = UserDefaults.standard.string(forKey: PyllAIProvider.customURLKey) ?? ""
+    @State private var presetModel = UserDefaults.standard.string(forKey: PyllAIProvider.modelKey(PyllAISettings.provider)) ?? ""
     @State private var customModel = UserDefaults.standard.string(forKey: PyllAIProvider.customModelKey) ?? ""
     @State private var enabled = PyllAISettings.isEnabled
     @State private var hasKey = PyllKeychain.read() != nil
@@ -311,6 +379,7 @@ struct PyllAISection: View {
                 if !hasKey { enabled = false; PyllAISettings.isEnabled = false }
                 keyText = ""
                 status = nil
+                presetModel = UserDefaults.standard.string(forKey: PyllAIProvider.modelKey(newValue)) ?? ""
             }
             if provider == .custom {
                 TextField("API URL, e.g. https://api.example.com/v1", text: $customURL)
@@ -326,6 +395,14 @@ struct PyllAISection: View {
                     .textInputAutocapitalization(.never)
 #endif
                     .onChange(of: customModel) { UserDefaults.standard.set($0, forKey: PyllAIProvider.customModelKey) }
+            }
+            if provider != .custom {
+                TextField("Model (optional, default \(provider.defaultModel))", text: $presetModel)
+                    .autocorrectionDisabled()
+#if os(iOS)
+                    .textInputAutocapitalization(.never)
+#endif
+                    .onChange(of: presetModel) { UserDefaults.standard.set($0, forKey: PyllAIProvider.modelKey(provider)) }
             }
             Toggle("Let Pyll answer with AI", isOn: $enabled)
                 .disabled(!hasKey)
@@ -375,7 +452,7 @@ struct PyllAISection: View {
         } header: {
             Text("Pyll AI (optional)")
         } footer: {
-            Text("Off by default. When on, your child’s questions to Pyll are sent to the service you chose (OpenAI, Vercel AI Gateway, OpenRouter, Claude, Gemini, Groq, or any OpenAI-compatible service) using your own API key, and you pay that service. Every question and answer goes through a safety check first (OpenAI’s moderation filter, or a safety check by the model on other services), and Pyll is told to keep answers short and kid-safe. The key stays in this device’s Keychain and is never shared with Pylls. Without a key, Pyll uses its built-in answers.")
+            Text("Off by default. When on, your child’s questions to Pyll are sent to the service you chose (OpenAI, Claude, Gemini, DeepSeek, Grok, Mistral, Groq, and more, or any OpenAI-compatible service) using your own API key, and you pay that service. Every question and answer goes through a safety check first (OpenAI’s moderation filter, or a safety check by the model on other services), and Pyll is told to keep answers short and kid-safe. The key stays in this device’s Keychain and is never shared with Pylls. Without a key, Pyll uses its built-in answers.")
         }
     }
 }
