@@ -126,7 +126,7 @@ final class MacKidLock: ObservableObject {
 
     /// Re-reads the toggle and PIN, then turns kiosk mode on or off.
     func apply() {
-        let shouldBeActive = isEnabled && ParentPINStore.read() != nil
+        let shouldBeActive = isEnabled && ParentUnlock.isConfigured
         isActive = shouldBeActive
         NSApp.presentationOptions = shouldBeActive ? Self.kioskOptions : []
         for window in NSApp.windows where window.canBecomeMain {

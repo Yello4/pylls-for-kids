@@ -270,7 +270,7 @@ enum LeaveGate {
 
     @MainActor
     static var isRequired: Bool {
-        isEnabled && ParentPINStore.read() != nil
+        isEnabled && ParentUnlock.isConfigured
     }
 }
 

@@ -210,7 +210,7 @@ enum SiblingSettings {
     static let nameKey = "pylls.sibling.name.v1"
     static let canLeaveKey = "pylls.sibling.can-approve-leave.v1"
 
-    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) && SiblingPINStore.read() != nil }
+    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
     static var canApproveLeave: Bool { isEnabled && UserDefaults.standard.bool(forKey: canLeaveKey) }
     static var name: String {
         let n = UserDefaults.standard.string(forKey: nameKey) ?? ""
@@ -263,12 +263,10 @@ enum SiblingPINStore {
     }
 }
 
-/// Asks for the sibling PIN.
+/// Older siblings unlock with a 4th-grade-and-up math problem.
 struct SiblingPINView: View {
     var title: String
     let onUnlock: () -> Void
-    @State private var pin = ""
-    @State private var message: String?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -277,39 +275,15 @@ struct SiblingPINView: View {
                 .foregroundStyle(.orange)
                 .padding(.top, 20)
             Text(title).font(.title.bold()).multilineTextAlignment(.center)
-            Text("Enter \(SiblingSettings.name)’s PIN.")
+            Text("Solve this to continue.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            SecureField("Sibling PIN", text: $pin)
-                .pinFieldStyle()
-                .onChange(of: pin) { newValue in
-                    let filtered = String(newValue.filter(\.isNumber).prefix(6))
-                    if filtered != newValue { pin = filtered }
-                }
-                .onSubmit(submit)
-            if let message {
-                Text(message).font(.footnote).foregroundStyle(.red)
-            }
-            Button(action: submit) {
-                Text("Unlock").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(pin.isEmpty)
+            MathChallengeView(level: .sibling, onSolved: onUnlock)
             Spacer(minLength: 0)
         }
         .padding(24)
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func submit() {
-        guard let saved = SiblingPINStore.read(), saved == pin else {
-            message = "That PIN isn’t right."
-            pin = ""
-            return
-        }
-        onUnlock()
     }
 }
 
@@ -349,9 +323,6 @@ struct SiblingGrownUpsSection: View {
     @AppStorage(SiblingSettings.nameKey) private var name = ""
     @AppStorage(SiblingSettings.canLeaveKey) private var canLeave = true
     @AppStorage(KidOptionKeys.kidsCanRename) private var kidsCanRename = true
-    @State private var newPIN = ""
-    @State private var status: String?
-    @State private var hasPIN = SiblingPINStore.read() != nil
 
     var body: some View {
         Section {
@@ -366,34 +337,15 @@ struct SiblingGrownUpsSection: View {
             Toggle("Older sibling helper", isOn: $enabled)
             if enabled {
                 TextField("Sibling’s name (optional)", text: $name)
-                SecureField(hasPIN ? "New sibling PIN (4–6 digits)" : "Sibling PIN (4–6 digits)", text: $newPIN)
-                    .pinFieldStyle()
-                    .onChange(of: newPIN) { v in
-                        let f = String(v.filter(\.isNumber).prefix(6))
-                        if f != v { newPIN = f }
-                    }
-                Button(hasPIN ? "Change sibling PIN" : "Save sibling PIN") {
-                    guard (4...6).contains(newPIN.count) else { status = "Use 4 to 6 digits."; return }
-                    guard newPIN != ParentPINStore.read() else { status = "Pick a PIN that’s different from yours."; return }
-                    if SiblingPINStore.save(newPIN) { hasPIN = true; status = "Saved."; newPIN = "" }
-                    else { status = "Couldn’t save the PIN on this device." }
-                }
-                .disabled(newPIN.isEmpty)
-                if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
                 Toggle("Sibling can OK leaving Pylls", isOn: $canLeave)
-                if hasPIN {
-                    NavigationLink("Open \(name.isEmpty ? "sibling" : name)’s settings") {
-                        GrownUpsView(sibling: true)
-                    }
-                    Button("Remove sibling PIN", role: .destructive) {
-                        SiblingPINStore.delete(); hasPIN = false; status = nil
-                    }
+                NavigationLink("Open \(name.isEmpty ? "sibling" : name)’s settings") {
+                    GrownUpsView(sibling: true)
                 }
             }
         } header: {
             Text("Older sibling")
         } footer: {
-            Text("An older brother or sister gets their own PIN and the same settings as Grown-ups: shortcuts, apps, games, books, screen time, holiday, and requests. They can’t change your Parent PIN, Face ID, the leave-Pylls lock, Kid Lock, Guided Access, Screen Time apps, Pyll AI keys, or these sibling settings. They open it from the palette button on Home.")
+            Text("An older brother or sister unlocks with a 4th-grade math problem (like 67 × 8) and gets the same settings as Grown-ups: shortcuts, apps, games, books, screen time, holiday, and requests. They can’t change your Parent PIN, Face ID, the leave-Pylls lock, Kid Lock, Guided Access, Screen Time apps, Pyll AI keys, or these sibling settings. They open it from the palette button on Home.")
         }
     }
 }

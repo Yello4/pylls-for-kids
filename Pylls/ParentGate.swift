@@ -19,9 +19,53 @@ struct ParentPINView: View {
     @State private var promptedBiometrics = false
     @State private var authenticating = false
 
+    @AppStorage(ParentUnlock.mathKey) private var mathMode = true
+    @State private var usePINInstead = false
+
     private var isSettingPIN: Bool { !hasPIN }
+    private var showMath: Bool { mathMode && !usePINInstead }
 
     var body: some View {
+        if showMath { mathBody } else { pinBody }
+    }
+
+    private var mathBody: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "function")
+                .font(.system(size: 52, weight: .bold))
+                .foregroundStyle(.blue)
+                .padding(.top, 20)
+            Text(title)
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
+            Text("Solve this to continue.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            MathChallengeView(level: .grownUp) { finishUnlock() }
+            if biometricEnabled, let biometric = ParentBiometricOption.available() {
+                Button {
+                    unlockWithBiometrics()
+                } label: {
+                    Label("Unlock with \(biometric.name)", systemImage: biometric.symbol)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+            }
+            if hasPIN {
+                Button("Use Parent PIN instead") { usePINInstead = true }
+                    .font(.footnote)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        .frame(maxWidth: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("Grown-ups")
+        .onAppear(perform: autoPromptBiometrics)
+    }
+
+    private var pinBody: some View {
         VStack(spacing: 20) {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 58))
@@ -94,7 +138,7 @@ struct ParentPINView: View {
     }
 
     private func autoPromptBiometrics() {
-        guard autoBiometrics, hasPIN, biometricEnabled, !promptedBiometrics, ParentBiometricOption.available() != nil else { return }
+        guard autoBiometrics, hasPIN || mathMode, biometricEnabled, !promptedBiometrics, ParentBiometricOption.available() != nil else { return }
         promptedBiometrics = true
         unlockWithBiometrics()
     }
@@ -137,7 +181,7 @@ struct ParentPINView: View {
     }
 
     private func unlockWithBiometrics() {
-        guard hasPIN, !authenticating else { return }
+        guard hasPIN || mathMode, !authenticating else { return }
         authenticating = true
         ParentBiometricOption.authenticate(reason: "Unlock the Pylls Grown-ups area") { result in
             authenticating = false

@@ -59,6 +59,7 @@ struct GrownUpsSheet: View {
 }
 
 struct GrownUpsView: View {
+    @AppStorage(ParentUnlock.mathKey) private var mathUnlock = true
     /// True when an older sibling opened it with their PIN: parent-only parts are hidden.
     var sibling: Bool = false
     @EnvironmentObject private var model: AppModel
@@ -359,6 +360,10 @@ struct GrownUpsView: View {
             PyllAISection()
 
             Section("Security") {
+                Toggle("Unlock with a math problem", isOn: $mathUnlock)
+                Text("Grown-ups solve a 7th-grade-and-up problem (like 4x + 9 = 41) instead of typing the PIN. Face ID or Touch ID still works, and your Parent PIN is the backup.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 if let biometric = ParentBiometricOption.available() {
                     Toggle("Use \(biometric.name) for the Grown-ups area", isOn: $biometricEnabled)
                     Text("Your Parent PIN remains available if biometric unlock is unavailable or doesn’t work.")
