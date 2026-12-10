@@ -161,7 +161,8 @@ struct MoviesView: View {
                     Spacer()
                 }
                 OutlinedText("Pylls+", size: 48)
-                if movies.isEmpty && shows.isEmpty {
+                if !shows.isEmpty { shelf("SHOWS", shows) }
+                if movies.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "popcorn.fill")
                             .font(.system(size: 48))
@@ -174,7 +175,6 @@ struct MoviesView: View {
                     }
                     .padding(.top, 40)
                 }
-                if !shows.isEmpty { shelf("SHOWS", shows) }
                 if !movies.isEmpty { shelf("MOVIES", movies) }
             }
             .padding(.horizontal, 22)
