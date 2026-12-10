@@ -10,6 +10,9 @@ struct AddShortcutView: View {
     @State private var urlString = ""
     @State private var symbol = "gamecontroller.fill"
     @State private var colorIndex = 0
+    @State private var assetName: String?
+    @State private var fallbackURLString = ""
+    @State private var showOnHome = true
     @State private var photoData: Data?
     @State private var message: String?
 
@@ -27,6 +30,12 @@ struct AddShortcutView: View {
                         .nameFieldStyle()
                     TextField("App link, e.g. youtube://", text: $urlString)
                         .urlFieldStyle()
+                    TextField("Backup link (optional), e.g. https://…", text: $fallbackURLString)
+                        .urlFieldStyle()
+                    Text("The backup link opens if the app link can’t (for example, the app isn’t installed). On Mac, the backup link is used for app links.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle("Show on Home", isOn: $showOnHome)
                 }
 
                 Section("App picker") {
@@ -36,6 +45,8 @@ struct AddShortcutView: View {
                             urlString = preset.urlString
                             symbol = preset.symbol
                             colorIndex = preset.colorIndex
+                            assetName = preset.assetName
+                            fallbackURLString = preset.fallbackURLString ?? ""
                         }
                     } label: {
                         Label("Choose an app or website", systemImage: "square.grid.2x2.fill")
@@ -93,11 +104,30 @@ struct AddShortcutView: View {
     }
 
     private var builtInSymbolSection: some View {
-        Section("Built-in symbol") {
+        Section("Built-in picture") {
+            if let art = BundledArt.image(named: assetName) {
+                HStack(spacing: 12) {
+                    Image(platformImage: art)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 48, height: 48)
+                        .clipShape(Circle())
+                    Text("Using the app’s picture. Pick a symbol below to use a symbol instead.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            symbolGrid
+        }
+    }
+
+    private var symbolGrid: some View {
+        Group {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
                 ForEach(symbols, id: \.self) { item in
                     Button {
                         symbol = item
+                        assetName = nil
                     } label: {
                         Image(systemName: item)
                             .font(.system(size: 18, weight: .semibold))
@@ -120,7 +150,14 @@ struct AddShortcutView: View {
             message = "Enter a name and a valid app URL scheme or web link."
             return
         }
-        let shortcut = KidAppShortcut(name: trimmedName, urlString: trimmedURL, symbol: symbol, colorIndex: colorIndex)
+        let trimmedFallback = fallbackURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedFallback.isEmpty || Self.isValidURL(trimmedFallback) else {
+            message = "The backup link isn’t valid. Fix it or leave it empty."
+            return
+        }
+        let shortcut = KidAppShortcut(name: trimmedName, urlString: trimmedURL, symbol: symbol, colorIndex: colorIndex,
+                                      assetName: assetName, showOnHome: showOnHome,
+                                      fallbackURLString: trimmedFallback.isEmpty ? nil : trimmedFallback)
         guard onSave(shortcut, photoData) else {
             message = "The picture couldn’t be saved. Please try again or use a built-in symbol."
             return
@@ -177,12 +214,21 @@ struct ShortcutPreset: Identifiable {
     let urlString: String
     let symbol: String
     let colorIndex: Int
+    var assetName: String? = nil
+    var fallbackURLString: String? = nil
 
-    var id: String { name }
+    var id: String { name + urlString }
 
     static let pylls = [
-        ShortcutPreset(name: "Search", urlString: PyllsLink.search, symbol: "magnifyingglass", colorIndex: LauncherPalette.searchPurple)
+        ShortcutPreset(name: "Search", urlString: PyllsLink.search, symbol: "magnifyingglass", colorIndex: LauncherPalette.searchPurple,
+                       assetName: "tile-search")
     ]
+
+    /// The Pylls defaults, with their bundled pictures.
+    static let kids = LauncherStore.defaultShortcuts
+        .filter { !PyllsLink.isSearch($0.urlString) }
+        .map { ShortcutPreset(name: $0.name, urlString: $0.urlString, symbol: $0.symbol, colorIndex: $0.colorIndex,
+                              assetName: $0.assetName, fallbackURLString: $0.fallbackURLString) }
 
     static let apps = [
         ShortcutPreset(name: "YouTube", urlString: "youtube://", symbol: "play.rectangle.fill", colorIndex: 0),
@@ -208,6 +254,12 @@ private struct ShortcutPickerView: View {
         List {
             Section("Pylls") {
                 ForEach(ShortcutPreset.pylls) { preset in
+                    presetRow(preset)
+                }
+            }
+
+            Section("Kids apps") {
+                ForEach(ShortcutPreset.kids) { preset in
                     presetRow(preset)
                 }
             }
@@ -242,11 +294,19 @@ private struct ShortcutPickerView: View {
             dismiss()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: preset.symbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(LauncherPalette.gradient(at: preset.colorIndex), in: Circle())
+                if let art = BundledArt.image(named: preset.assetName) {
+                    Image(platformImage: art)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 40, height: 40)
+                        .clipShape(Circle())
+                } else {
+                    Image(systemName: preset.symbol)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(LauncherPalette.gradient(at: preset.colorIndex), in: Circle())
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(preset.name).font(.headline)
                     Text(preset.urlString)
@@ -273,6 +333,7 @@ struct AddBookView: View {
     @State private var title = ""
     @State private var urlString = ""
     @State private var colorIndex = LauncherPalette.royalBlue
+    @State private var assetName: String?
     @State private var coverData: Data?
     @State private var message: String?
 
@@ -287,6 +348,28 @@ struct AddBookView: View {
                     Text("The link opens when your child taps the book: a reading website, an e-book page, or an app link.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                Section("Suggested books") {
+                    ForEach(LauncherStore.defaultBooks) { preset in
+                        Button {
+                            title = preset.title
+                            urlString = preset.urlString
+                            colorIndex = preset.colorIndex
+                            assetName = preset.assetName
+                        } label: {
+                            HStack(spacing: 12) {
+                                BookCoverView(book: preset).frame(width: 30, height: 45)
+                                Text(preset.title).foregroundStyle(Color.primary)
+                                Spacer()
+                                if assetName == preset.assetName {
+                                    Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
                 PhotoPickerSection(
@@ -336,7 +419,7 @@ struct AddBookView: View {
             message = "Enter a title and a valid link."
             return
         }
-        let book = KidBook(title: trimmedTitle, urlString: trimmedURL, colorIndex: colorIndex)
+        let book = KidBook(title: trimmedTitle, urlString: trimmedURL, colorIndex: colorIndex, assetName: assetName)
         guard onSave(book, coverData) else {
             message = "The cover couldn’t be saved. Please try again or skip the photo."
             return

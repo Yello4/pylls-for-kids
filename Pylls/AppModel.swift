@@ -45,6 +45,7 @@ final class AppModel: ObservableObject {
     }
 
     func clearRestrictions() {
+        guard !parentalModeLocked else { return }
         ManagedSettingsStore().clearAllSettings()
     }
 #endif

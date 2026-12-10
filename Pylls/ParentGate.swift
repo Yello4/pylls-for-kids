@@ -1,15 +1,21 @@
 import SwiftUI
 import LocalAuthentication
 
-/// PIN entry (or first-time PIN setup) with optional Face ID / Touch ID.
+/// The only way into the Grown-ups area. With no Parent PIN saved yet, the parent
+/// must create one (entered twice) before anything unlocks; there is no skip.
+/// With a PIN, Face ID / Touch ID is offered right away (on by default), with
+/// "Use PIN" falling back to the Parent PIN. Without biometrics it goes straight to PIN.
 struct ParentPINView: View {
+    var title: String = "Grown-up area"
     let onUnlock: () -> Void
 
-    @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = false
+    @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = ParentBiometricPreference.defaultValue
     @State private var pin = ""
     @State private var confirmation = ""
     @State private var message: String?
     @State private var hasPIN = ParentPINStore.read() != nil
+    @State private var promptedBiometrics = false
+    @State private var authenticating = false
 
     private var isSettingPIN: Bool { !hasPIN }
 
@@ -20,12 +26,12 @@ struct ParentPINView: View {
                 .foregroundStyle(.blue)
                 .padding(.top, 20)
 
-            Text(isSettingPIN ? "Set a Parent PIN" : "Grown-up area")
+            Text(isSettingPIN ? "Set a Parent PIN" : title)
                 .font(.title.bold())
 
             Text(isSettingPIN
                  ? "Choose a 4–6 digit PIN to protect shortcuts, app controls, and settings."
-                 : "Enter your PIN, or use biometrics if enabled, to manage shortcuts and screen-time settings.")
+                 : "Use \(ParentBiometricOption.available()?.name ?? "your Parent PIN") to manage shortcuts, books, and screen-time settings.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -82,6 +88,13 @@ struct ParentPINView: View {
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Grown-ups")
+        .onAppear(perform: autoPromptBiometrics)
+    }
+
+    private func autoPromptBiometrics() {
+        guard hasPIN, biometricEnabled, !promptedBiometrics, ParentBiometricOption.available() != nil else { return }
+        promptedBiometrics = true
+        unlockWithBiometrics()
     }
 
     private func submit() {
@@ -114,25 +127,31 @@ struct ParentPINView: View {
     private func finishUnlock() {
         pin = ""
         confirmation = ""
+#if os(macOS)
+        // A newly created PIN turns on Kid Lock (if enabled).
+        MacKidLock.shared.apply()
+#endif
         onUnlock()
     }
 
     private func unlockWithBiometrics() {
-        let context = LAContext()
-        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                               localizedReason: "Unlock the Pylls Grown-ups area") { success, _ in
-            DispatchQueue.main.async {
-                if success {
-                    finishUnlock()
-                } else {
-                    message = "Biometric unlock didn’t work. Enter your Parent PIN instead."
-                }
+        guard hasPIN, !authenticating else { return }
+        authenticating = true
+        ParentBiometricOption.authenticate(reason: "Unlock the Pylls Grown-ups area") { result in
+            authenticating = false
+            switch result {
+            case .success:
+                finishUnlock()
+            case .usePIN:
+                message = nil
+            case .failed:
+                message = "Biometric unlock didn’t work. Enter your Parent PIN instead."
             }
         }
     }
 }
 
-private extension View {
+extension View {
     func pinFieldStyle() -> some View {
 #if os(iOS)
         self
@@ -167,6 +186,111 @@ struct ParentBiometricOption {
     }
 }
 
+extension ParentBiometricOption {
+    enum Result { case success, usePIN, failed }
+
+    /// Face ID / Touch ID only (never the device passcode); "Use PIN" falls back to the Parent PIN.
+    static func authenticate(reason: String, completion: @escaping @MainActor (Result) -> Void) {
+        let context = LAContext()
+        context.localizedFallbackTitle = "Use PIN"
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            Task { @MainActor in completion(.usePIN) }
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, error in
+            let code = (error as? LAError)?.code
+            Task { @MainActor in
+                if success {
+                    completion(.success)
+                } else if code == .userFallback || code == .userCancel || code == .systemCancel || code == .appCancel {
+                    completion(.usePIN)
+                } else {
+                    completion(.failed)
+                }
+            }
+        }
+    }
+}
+
 enum ParentBiometricPreference {
-    static let key = "pylls.parent-biometric-unlock.v1"
+    // v2: on by default for everyone.
+    static let key = "pylls.parent-biometric-unlock.v2"
+    static let defaultValue = true
+}
+
+/// Changes the Parent PIN. Requires the current PIN or Face ID / Touch ID first,
+/// then the new PIN twice. The PIN can be changed but never removed.
+struct ChangeParentPINView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var verified = false
+    @State private var current = ""
+    @State private var newPIN = ""
+    @State private var confirmation = ""
+    @State private var message: String?
+    @State private var saved = false
+
+    var body: some View {
+        Form {
+            if !verified {
+                Section {
+                    SecureField("Current PIN", text: $current)
+                        .pinFieldStyle()
+                        .onChange(of: current) { current = String($0.filter(\.isNumber).prefix(6)) }
+                        .onSubmit(verifyPIN)
+                    Button("Continue", action: verifyPIN)
+                        .disabled(current.isEmpty)
+                    if let biometric = ParentBiometricOption.available() {
+                        Button {
+                            ParentBiometricOption.authenticate(reason: "Change the Pylls Parent PIN") { result in
+                                if result == .success { verified = true; message = nil }
+                                else if result == .failed { message = "\(biometric.name) didn’t work. Enter your current PIN." }
+                            }
+                        } label: {
+                            Label("Use \(biometric.name)", systemImage: biometric.symbol)
+                        }
+                    }
+                } header: {
+                    Text("Confirm it’s you")
+                }
+            } else {
+                Section("New PIN") {
+                    SecureField("New PIN (4–6 digits)", text: $newPIN)
+                        .pinFieldStyle()
+                        .onChange(of: newPIN) { newPIN = String($0.filter(\.isNumber).prefix(6)) }
+                    SecureField("Confirm new PIN", text: $confirmation)
+                        .pinFieldStyle()
+                        .onChange(of: confirmation) { confirmation = String($0.filter(\.isNumber).prefix(6)) }
+                        .onSubmit(saveNewPIN)
+                    Button("Save New PIN", action: saveNewPIN)
+                        .disabled(newPIN.isEmpty || confirmation.isEmpty)
+                }
+            }
+            if let message {
+                Text(message).font(.footnote).foregroundStyle(saved ? Color.green : Color.red)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Change Parent PIN")
+    }
+
+    private func verifyPIN() {
+        guard ParentPINStore.read() == current else {
+            message = "That PIN isn’t correct."
+            current = ""
+            return
+        }
+        current = ""
+        message = nil
+        verified = true
+    }
+
+    private func saveNewPIN() {
+        guard (4...6).contains(newPIN.count) else { message = "Use 4 to 6 digits for the PIN."; return }
+        guard newPIN == confirmation else { message = "Those PINs don’t match. Try again."; return }
+        guard ParentPINStore.save(newPIN) else { message = "The PIN could not be saved. Please try again."; return }
+        saved = true
+        message = "Parent PIN changed."
+        dismiss()
+    }
 }

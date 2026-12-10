@@ -159,15 +159,23 @@ struct ShortcutIconView: View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             ZStack {
-                Circle().fill(LauncherPalette.gradient(at: shortcut.colorIndex))
                 if let filename = shortcut.tileImageFilename,
                    let image = ShortcutImageStore.image(named: filename) {
+                    Circle().fill(LauncherPalette.gradient(at: shortcut.colorIndex))
                     Image(platformImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: size, height: size)
                         .clipShape(Circle())
+                } else if let art = BundledArt.image(named: shortcut.assetName) {
+                    // Bundled art is the whole circular tile, background included.
+                    Image(platformImage: art)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
                 } else {
+                    Circle().fill(LauncherPalette.gradient(at: shortcut.colorIndex))
                     Image(systemName: shortcut.symbol)
                         .font(.system(size: size * 0.42, weight: .bold))
                         .foregroundStyle(Color.white)
@@ -187,6 +195,19 @@ struct BookCoverView: View {
     let book: KidBook
 
     var body: some View {
+        if book.coverImageFilename == nil, let art = BundledArt.image(named: book.assetName) {
+            // Bundled covers already include the page edge.
+            Image(platformImage: art)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .shadow(color: .black.opacity(0.12), radius: 3, x: 2, y: 2)
+                .accessibilityHidden(true)
+        } else {
+            drawnCover
+        }
+    }
+
+    private var drawnCover: some View {
         ZStack {
             // Page edge behind the cover.
             RoundedRectangle(cornerRadius: 3)

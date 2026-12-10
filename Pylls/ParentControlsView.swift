@@ -44,10 +44,11 @@ struct GrownUpsSheet: View {
 private struct GrownUpsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var store: LauncherStore
-    @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = false
+    @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = ParentBiometricPreference.defaultValue
     @AppStorage(PyllsSettingsKeys.childName) private var childName = PyllsSettingsKeys.defaultChildName
     @State private var showingAddShortcut = false
     @State private var showingAddBook = false
+    @AppStorage(KidLock.macKidLockKey) private var macKidLock = true
 
     var body: some View {
         List {
@@ -59,7 +60,7 @@ private struct GrownUpsView: View {
                 Text("Used in the Home greeting, like “Good morning, \(childName.isEmpty ? "friend" : childName).”")
             }
 
-            Section("Home shortcuts") {
+            Section {
                 if store.shortcuts.isEmpty {
                     Text("No shortcuts yet. Add an app using its link (URL scheme) or a website.")
                         .foregroundStyle(.secondary)
@@ -81,6 +82,10 @@ private struct GrownUpsView: View {
                 } label: {
                     Label("Add Shortcut", systemImage: "plus.circle.fill")
                 }
+            } header: {
+                Text("Apps")
+            } footer: {
+                Text("All apps show in Search. Turn on Home to also show one on the Home screen.")
             }
 
             Section("Books") {
@@ -108,10 +113,23 @@ private struct GrownUpsView: View {
             }
 
 #if os(iOS)
+            GuidedAccessSection()
+
             Section("Screen Time") {
                 NavigationLink("Manage allowed apps") {
                     AppPickerView()
                 }
+            }
+#endif
+
+#if os(macOS)
+            Section {
+                Toggle("Kid Lock", isOn: $macKidLock)
+                    .onChange(of: macKidLock) { _ in MacKidLock.shared.apply() }
+            } header: {
+                Text("Keep your child in Pylls")
+            } footer: {
+                Text("While Kid Lock is on, Pylls fills the screen and hides the Dock and menu bar; switching apps, Force Quit, Hide, and logging out are blocked; and quitting needs Touch ID or your Parent PIN. Links open inside Pylls. A Mac can still be shut down with its power button.")
             }
 #endif
 
@@ -127,10 +145,12 @@ private struct GrownUpsView: View {
                     Text("Your Parent PIN remains available if biometric unlock is unavailable or doesn’t work.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    NavigationLink("Change Parent PIN") { ChangeParentPINView() }
                 } else {
-                    Text("Face ID or Touch ID isn’t available on this device. You can still use your Parent PIN.")
+                    Text("Face ID or Touch ID isn’t available on this device. The Grown-ups area uses your Parent PIN.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    NavigationLink("Change Parent PIN") { ChangeParentPINView() }
                 }
             }
 
@@ -172,6 +192,7 @@ private struct GrownUpsView: View {
 }
 
 private struct ShortcutRow: View {
+    @EnvironmentObject private var store: LauncherStore
     let shortcut: KidAppShortcut
     let onRemove: () -> Void
 
@@ -186,8 +207,13 @@ private struct ShortcutRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-#if os(macOS)
             Spacer()
+            Toggle("Home", isOn: Binding(
+                get: { shortcut.showOnHome },
+                set: { store.setShowOnHome($0, for: shortcut) }
+            ))
+            .fixedSize()
+#if os(macOS)
             Button(role: .destructive, action: onRemove) {
                 Image(systemName: "trash")
             }

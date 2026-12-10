@@ -2,6 +2,10 @@ import SwiftUI
 
 @main
 struct PyllsApp: App {
+#if os(macOS)
+    @NSApplicationDelegateAdaptor(PyllsMacAppDelegate.self) private var appDelegate
+    @StateObject private var kidLock = MacKidLock.shared
+#endif
     @StateObject private var appModel = AppModel()
     @StateObject private var launcher = LauncherStore()
 
@@ -12,6 +16,11 @@ struct PyllsApp: App {
                 .environmentObject(launcher)
 #if os(macOS)
                 .frame(minWidth: 520, minHeight: 760)
+                .sheet(isPresented: $kidLock.quitGatePresented) {
+                    MacQuitGateView()
+                        .interactiveDismissDisabled()
+                }
+                .onAppear { MacKidLock.shared.apply() }
 #endif
         }
     }

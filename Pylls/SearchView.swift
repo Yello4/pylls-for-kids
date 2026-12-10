@@ -40,7 +40,7 @@ struct SearchView: View {
                         LazyVGrid(columns: appColumns, spacing: 18) {
                             ForEach(apps) { shortcut in
                                 Button {
-                                    opener.open(shortcut.urlString, name: shortcut.name)
+                                    opener.open(shortcut)
                                 } label: {
                                     ShortcutIconView(shortcut: shortcut)
                                 }
@@ -108,11 +108,19 @@ struct SearchView: View {
             }
 
             HStack(spacing: 4) {
-                ZStack {
-                    Circle().fill(LauncherPalette.gradient(at: LauncherPalette.searchPurple))
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 44, weight: .bold))
-                        .foregroundStyle(Color.white)
+                Group {
+                    if let art = BundledArt.image(named: "tile-search") {
+                        Image(platformImage: art)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        ZStack {
+                            Circle().fill(LauncherPalette.gradient(at: LauncherPalette.searchPurple))
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 44, weight: .bold))
+                                .foregroundStyle(Color.white)
+                        }
+                    }
                 }
                 .frame(width: 104, height: 104)
                 .accessibilityHidden(true)

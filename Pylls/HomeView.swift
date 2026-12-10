@@ -11,14 +11,41 @@ final class LinkOpener: ObservableObject {
     @Published var showingSearch = false
     @Published var alertMessage: String?
 
-    func open(_ urlString: String, name: String) {
+    func open(_ shortcut: KidAppShortcut) {
+        open(shortcut.urlString, name: shortcut.name, fallback: shortcut.fallbackURLString)
+    }
+
+    /// Opens `urlString`; if it can't be opened (e.g. the app isn't installed),
+    /// opens `fallback` instead. On Mac, a fallback is opened directly.
+    func open(_ urlString: String, name: String, fallback: String? = nil) {
         if PyllsLink.isSearch(urlString) {
             showingSearch = true
             return
         }
 
+        let fallbackURL = fallback
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : URL(string: $0) }
+
+#if os(macOS)
+        if let fallbackURL, let primary = URL(string: urlString), !URLLauncher.isWebsite(primary) {
+            openDirect(fallbackURL, name: name)
+            return
+        }
+#endif
+
+        // Guided Access (iOS) or Kid Lock (Mac): stay inside Pylls.
+        if KidLock.blocksLeavingApp {
+            openInsidePylls(urlString, name: name, fallback: fallbackURL)
+            return
+        }
+
         guard let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            alertMessage = "The link for \(name) isn’t valid. Ask a grown-up to check it in the Grown-ups area."
+            if let fallbackURL {
+                openDirect(fallbackURL, name: name)
+            } else {
+                alertMessage = "The link for \(name) isn’t valid. Ask a grown-up to check it in the Grown-ups area."
+            }
             return
         }
 
@@ -31,8 +58,40 @@ final class LinkOpener: ObservableObject {
 
         // On macOS, websites open in the default browser through the same call.
         URLLauncher.openAppLink(url) { [weak self] success in
-            if !success {
+            guard !success else { return }
+            if let fallbackURL {
+                self?.openDirect(fallbackURL, name: name)
+            } else {
                 self?.alertMessage = "Check that \(name) is installed and that its app link is correct. Apps only open links they support."
+            }
+        }
+    }
+
+    private func openInsidePylls(_ urlString: String, name: String, fallback: URL?) {
+        if let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)), URLLauncher.isWebsite(url) {
+            websiteDestination = BrowserDestination(url: url)
+        } else if let fallback, URLLauncher.isWebsite(fallback) {
+            websiteDestination = BrowserDestination(url: fallback)
+        } else {
+            alertMessage = "\(name) is another app. Ask a grown-up to open it for you."
+        }
+    }
+
+    private func openDirect(_ url: URL, name: String) {
+        if KidLock.blocksLeavingApp {
+            openInsidePylls(url.absoluteString, name: name, fallback: nil)
+            return
+        }
+#if os(iOS)
+        // App Store pages open in the App Store app; other websites open inside Pylls.
+        if URLLauncher.isWebsite(url), url.host?.lowercased() != "apps.apple.com" {
+            websiteDestination = BrowserDestination(url: url)
+            return
+        }
+#endif
+        URLLauncher.openAppLink(url) { [weak self] success in
+            if !success {
+                self?.alertMessage = "Pylls couldn’t open \(name). Ask a grown-up to check its links in the Grown-ups area."
             }
         }
     }
@@ -60,13 +119,13 @@ struct HomeView: View {
                     header
                     greeting
 
-                    if library.shortcuts.isEmpty {
+                    if library.homeShortcuts.isEmpty {
                         emptyState
                     } else {
                         LazyVGrid(columns: columns, spacing: 20) {
-                            ForEach(library.shortcuts) { shortcut in
+                            ForEach(library.homeShortcuts) { shortcut in
                                 Button {
-                                    opener.open(shortcut.urlString, name: shortcut.name)
+                                    opener.open(shortcut)
                                 } label: {
                                     HomeTile(shortcut: shortcut)
                                 }
@@ -93,12 +152,9 @@ struct HomeView: View {
                 SearchView(opener: opener) { showingAsk = true }
             }
         }
-#if os(iOS)
         .sheet(item: $opener.websiteDestination) { destination in
-            InAppBrowserView(url: destination.url)
-                .ignoresSafeArea()
+            PyllsBrowserSheet(url: destination.url)
         }
-#endif
         .sheet(isPresented: $showingAsk) {
             AskPyllSheet()
         }
