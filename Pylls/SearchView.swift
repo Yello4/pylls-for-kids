@@ -24,6 +24,14 @@ struct SearchView: View {
         }
     }
 
+    /// Web search with Google SafeSearch locked on (safe=active), opened inside Pylls.
+    private var webURL: URL? {
+        var components = URLComponents(string: "https://www.google.com/search")
+        components?.queryItems = [URLQueryItem(name: "q", value: String(trimmedQuery.prefix(120))),
+                                  URLQueryItem(name: "safe", value: "active")]
+        return components?.url
+    }
+
     private var books: [KidBook] {
         library.books(for: ageGroup).filter { trimmedQuery.isEmpty || $0.title.localizedCaseInsensitiveContains(trimmedQuery) }
     }
@@ -33,6 +41,34 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 header
                 VStack(alignment: .leading, spacing: 18) {
+                    if !trimmedQuery.isEmpty, let webURL {
+                        Button {
+                            opener.websiteDestination = BrowserDestination(url: webURL)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 22, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 44, height: 44)
+                                    .background(LauncherPalette.gradient(at: LauncherPalette.searchPurple), in: Circle())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Search the web for “\(trimmedQuery)”")
+                                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                                        .foregroundStyle(PyllsTheme.ink)
+                                        .lineLimit(2)
+                                    Text("SafeSearch is always on")
+                                        .font(.caption)
+                                        .foregroundStyle(Color(white: 0.4))
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(12)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .shadow(color: .black.opacity(0.12), radius: 4, x: 2, y: 3)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 24)
+                    }
                     OutlinedText("Apps", size: 44)
                         .padding(.top, 28)
                     if apps.isEmpty {
@@ -134,7 +170,7 @@ struct SearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Color(white: 0.4))
-                TextField("", text: $query, prompt: Text("Find an app or book").foregroundColor(Color(white: 0.6)))
+                TextField("", text: $query, prompt: Text("Find an app, book, or anything").foregroundColor(Color(white: 0.6)))
                     .textFieldStyle(.plain)
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .foregroundStyle(PyllsTheme.ink)

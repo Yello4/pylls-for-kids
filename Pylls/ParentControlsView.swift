@@ -74,6 +74,7 @@ private struct GrownUpsView: View {
     @AppStorage(KidFeatureKeys.learnTile) private var learnTile = true
     @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
     @AppStorage(KidLock.macKidLockKey) private var macKidLock = true
+    @AppStorage(LeaveGate.key) private var leaveGate = true
     @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
     @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
 
@@ -323,6 +324,14 @@ private struct GrownUpsView: View {
                 }
             }
 
+            Section {
+                Toggle("Grown-up OK to leave Pylls", isOn: $leaveGate)
+            } header: {
+                Text("Leaving Pylls")
+            } footer: {
+                Text("When your child taps an app, game, or App Store link that would leave Pylls, it asks for Face ID, Touch ID, or your Parent PIN first. Websites still open inside Pylls.")
+            }
+
 #if os(iOS)
             GuidedAccessSection()
 
@@ -480,6 +489,7 @@ private struct ShortcutRow: View {
     let shortcut: KidAppShortcut
     let ageGroup: AgeGroup
     let onRemove: () -> Void
+    @State private var editingIcon = false
 
     private var detail: String {
         if let path = shortcut.macAppPath { return path }
@@ -488,8 +498,14 @@ private struct ShortcutRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ShortcutIconView(shortcut: shortcut)
-                .frame(width: 40, height: 40)
+            Button {
+                editingIcon = true
+            } label: {
+                ShortcutIconView(shortcut: shortcut)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Change the icon for \(shortcut.name)")
             VStack(alignment: .leading, spacing: 3) {
                 Text(shortcut.name).font(.headline)
                 Text(detail)
@@ -512,8 +528,114 @@ private struct ShortcutRow: View {
 #endif
         }
         .contextMenu {
+            Button("Change Icon") { editingIcon = true }
             Button("Remove", role: .destructive, action: onRemove)
         }
+        .sheet(isPresented: $editingIcon) {
+            EditIconView(shortcut: shortcut)
+                .environmentObject(store)
+        }
+    }
+}
+
+/// Grown-ups: change a tile's picture (photo, App Store icon, or the original) and color.
+struct EditIconView: View {
+    @EnvironmentObject private var store: LauncherStore
+    @Environment(\.dismiss) private var dismiss
+    let shortcut: KidAppShortcut
+
+    @State private var photoData: Data?
+    @State private var colorIndex: Int
+    @State private var resetPicture = false
+    @State private var message: String?
+    @State private var fetching = false
+
+    init(shortcut: KidAppShortcut) {
+        self.shortcut = shortcut
+        _colorIndex = State(initialValue: shortcut.colorIndex)
+    }
+
+    private var current: KidAppShortcut {
+        store.shortcuts.first { $0.id == shortcut.id } ?? shortcut
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        ShortcutIconView(shortcut: current)
+                            .frame(width: 96, height: 96)
+                        Spacer()
+                    }
+                    Text(current.name).font(.headline).frame(maxWidth: .infinity)
+                }
+
+                PhotoPickerSection(
+                    title: "New picture",
+                    chooseLabel: "Choose a Photo",
+                    note: "Pick any photo or saved icon image. Only the tile’s picture changes; it still opens the same app.",
+                    photoData: $photoData,
+                    onError: { message = $0 }
+                )
+
+                Section {
+                    if let id = current.appStoreID {
+                        Button {
+                            Task { await useAppStoreIcon(id) }
+                        } label: {
+                            Label(fetching ? "Getting icon…" : "Use the App Store icon", systemImage: "square.and.arrow.down")
+                        }
+                        .disabled(fetching)
+                    }
+                    Button("Reset to the original picture") {
+                        photoData = nil
+                        resetPicture = true
+                        store.updateIcon(for: current, imageData: nil, colorIndex: colorIndex, resetPicture: true)
+                    }
+                }
+
+                Section("Tile color") {
+                    ColorSwatchPicker(colorIndex: $colorIndex)
+                }
+
+                if let message {
+                    Text(message).font(.footnote).foregroundStyle(.red)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Change Icon")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if store.updateIcon(for: current, imageData: photoData, colorIndex: colorIndex) {
+                            dismiss()
+                        } else {
+                            message = "The picture couldn’t be saved. Please try another one."
+                        }
+                    }
+                }
+            }
+        }
+#if os(macOS)
+        .frame(minWidth: 420, minHeight: 520)
+#endif
+    }
+
+    private func useAppStoreIcon(_ id: Int) async {
+        fetching = true
+        defer { fetching = false }
+        guard let result = await AppStoreSearch.lookup(id: id),
+              let file = await AppStoreSearch.cacheIcon(from: result.artworkURL) else {
+            message = "Couldn’t get the App Store icon. Check the internet connection."
+            return
+        }
+        store.setTileImageFile(file, for: current.id)
+        photoData = nil
     }
 }
 

@@ -33,6 +33,15 @@ struct SantaLetter: Codable, Equatable {
 struct WishItem: Codable, Identifiable, Equatable {
     var id = UUID()
     var text: String
+    /// Optional link the tween adds (e.g. a toy's page). Opens inside Pylls.
+    var link: String? = nil
+
+    var linkURL: URL? {
+        guard var raw = link?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        if !raw.lowercased().hasPrefix("http://") && !raw.lowercased().hasPrefix("https://") { raw = "https://" + raw }
+        guard let url = URL(string: raw), url.host?.contains(".") == true else { return nil }
+        return url
+    }
 }
 
 struct HolidayData: Codable, Equatable {
@@ -476,22 +485,37 @@ struct LetterToSantaView: View {
 
 struct WishListView: View {
     @ObservedObject private var store = HolidayStore.shared
+    @ObservedObject private var rules = KidRulesStore.shared
     @State private var newItem = ""
+    @State private var newLink = ""
+    @State private var linkMessage: String?
+    @State private var openLink: BrowserDestination?
+
+    private var canAdd: Bool { !newItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         HolidayScreen(title: "Wish List") {
-            HStack(spacing: 10) {
+            VStack(spacing: 8) {
                 TextField("Add something you’d love", text: $newItem)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(add)
+                if canAdd {
+                    TextField("Add a link (optional)", text: $newLink)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+#if os(iOS)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+#endif
+                        .onSubmit(add)
+                }
+                if let linkMessage {
+                    Text(linkMessage).font(.footnote).foregroundStyle(.red)
+                }
                 Button("Add", action: add)
                     .buttonStyle(.borderedProminent)
-                    .disabled(newItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            if store.data.wishes.isEmpty {
-                Text("Nothing on your list yet.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color(white: 0.4))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .disabled(!canAdd)
             }
             VStack(spacing: 8) {
                 ForEach(store.data.wishes) { wish in
@@ -501,6 +525,17 @@ struct WishListView: View {
                             .font(.system(size: 17, weight: .semibold, design: .rounded))
                             .foregroundStyle(PyllsTheme.ink)
                         Spacer()
+                        if let url = wish.linkURL {
+                            Button {
+                                openLink = BrowserDestination(url: url)
+                            } label: {
+                                Image(systemName: "link.circle.fill")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(PyllsTheme.lockBlue)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open the link for \(wish.text)")
+                        }
                         Button {
                             store.data.wishes.removeAll { $0.id == wish.id }
                         } label: {
@@ -513,18 +548,30 @@ struct WishListView: View {
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
-            Text("Your list stays on this device and shows up for your grown-ups. No links, no buying.")
-                .font(.footnote)
-                .foregroundStyle(Color(white: 0.4))
-                .multilineTextAlignment(.center)
+        }
+        .sheet(item: $openLink) { destination in
+            if let domains = rules.allowedDomains(for: .tweens) {
+                FilteredBrowserView(url: destination.url, allowedDomains: domains, group: .tweens)
+            } else {
+                PyllsBrowserSheet(url: destination.url)
+            }
         }
     }
 
     private func add() {
         let text = newItem.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        store.data.wishes.append(WishItem(text: String(text.prefix(80))))
+        let rawLink = newLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        var item = WishItem(text: String(text.prefix(80)), link: rawLink.isEmpty ? nil : String(rawLink.prefix(500)))
+        if !rawLink.isEmpty && item.linkURL == nil {
+            linkMessage = "That link doesn’t look right. Check it, or leave it empty."
+            return
+        }
+        if rawLink.isEmpty { item.link = nil }
+        linkMessage = nil
+        store.data.wishes.append(item)
         newItem = ""
+        newLink = ""
     }
 }
 
@@ -932,7 +979,13 @@ struct GrownUpsHolidaySections: View {
             Section {
                 ForEach(store.data.wishes) { wish in
                     HStack {
-                        Label(wish.text, systemImage: "gift.fill")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(wish.text, systemImage: "gift.fill")
+                            if let url = wish.linkURL {
+                                Link(url.host ?? url.absoluteString, destination: url)
+                                    .font(.caption)
+                            }
+                        }
                         Spacer()
                         Button("Remove") { store.data.wishes.removeAll { $0.id == wish.id } }
                             .buttonStyle(.bordered)
@@ -941,7 +994,7 @@ struct GrownUpsHolidaySections: View {
             } header: {
                 Text("Holiday wish list (\(store.data.wishes.count))")
             } footer: {
-                Text("Added by your tween on this device. Pylls has no links or buying here.")
+                Text("Added by your tween on this device. Links open in your browser; nothing is bought from Pylls.")
             }
         }
 

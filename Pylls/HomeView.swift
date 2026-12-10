@@ -29,6 +29,37 @@ final class LinkOpener: ObservableObject {
         KidRulesStore.shared.logOpen(name, group: ageGroup)
     }
     @Published var alertMessage: String?
+    /// Set when a grown-up must enter the Parent PIN before Pylls hands off to another app.
+    @Published var leaveGate: LeaveGateRequest?
+    /// After a grown-up says OK, a follow-up hand-off (e.g. the App Store) doesn't ask again.
+    private var leaveApprovedUntil = Date.distantPast
+
+    /// Every hand-off to another app (iOS app links, the App Store, Mac apps) goes
+    /// through here: with "Grown-up OK to leave Pylls" on, Face ID / Touch ID or the
+    /// Parent PIN comes first. Websites open inside Pylls and aren't gated.
+    func confirmLeaving(_ name: String, proceed: @escaping @MainActor () -> Void) {
+        guard LeaveGate.isRequired, Date() > leaveApprovedUntil else { proceed(); return }
+        let approve: @MainActor () -> Void = { [weak self] in
+            self?.leaveApprovedUntil = Date().addingTimeInterval(8)
+            proceed()
+        }
+        let useBiometrics = UserDefaults.standard.object(forKey: ParentBiometricPreference.key) as? Bool
+            ?? ParentBiometricPreference.defaultValue
+        if useBiometrics, ParentBiometricOption.available() != nil {
+            ParentBiometricOption.authenticate(reason: "A grown-up needs to OK leaving Pylls for \(name)") { [weak self] result in
+                if result == .success { approve() }
+                else { self?.leaveGate = LeaveGateRequest(name: name, proceed: approve) }
+            }
+        } else {
+            leaveGate = LeaveGateRequest(name: name, proceed: approve)
+        }
+    }
+
+    private func openOutside(_ url: URL, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
+        confirmLeaving(lastOpenedName ?? "another app") {
+            URLLauncher.openAppLink(url, completion: completion)
+        }
+    }
 
     func open(_ shortcut: KidAppShortcut) {
         if PyllsLink.isGames(shortcut.urlString) {
@@ -75,7 +106,7 @@ final class LinkOpener: ObservableObject {
             return
         }
         let name = game.name
-        URLLauncher.openAppLink(primary) { [weak self] success in
+        openOutside(primary) { [weak self] success in
             guard !success else { return }
             self?.showGameFallback(fallback, name: name)
         }
@@ -89,7 +120,7 @@ final class LinkOpener: ObservableObject {
                 alertMessage = "\(name) isn’t on this device. Ask a grown-up to get it from the App Store."
                 return
             }
-            URLLauncher.openAppLink(fallback) { [weak self] success in
+            openOutside(fallback) { [weak self] success in
                 if !success { self?.alertMessage = "\(name) isn’t on this device. Ask a grown-up to check it in the Grown-ups area." }
             }
         } else if let fallback, URLLauncher.isWebsite(fallback) {
@@ -131,10 +162,12 @@ final class LinkOpener: ObservableObject {
             alertMessage = "\(shortcut.name) isn’t on this Mac anymore. Ask a grown-up to check it in the Grown-ups area."
             return
         }
-        NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            if error != nil {
-                Task { @MainActor [weak self] in
-                    self?.alertMessage = "Pylls couldn’t open \(shortcut.name)."
+        confirmLeaving(shortcut.name) {
+            NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if error != nil {
+                    Task { @MainActor [weak self] in
+                        self?.alertMessage = "Pylls couldn’t open \(shortcut.name)."
+                    }
                 }
             }
         }
@@ -182,7 +215,7 @@ final class LinkOpener: ObservableObject {
             return
         }
 
-        URLLauncher.openAppLink(url) { [weak self] success in
+        openOutside(url) { [weak self] success in
             guard !success else { return }
             if let fallbackURL {
                 self?.openDirect(fallbackURL, name: name)
@@ -213,9 +246,49 @@ final class LinkOpener: ObservableObject {
             websiteDestination = BrowserDestination(url: url)
             return
         }
-        URLLauncher.openAppLink(url) { [weak self] success in
+        openOutside(url) { [weak self] success in
             if !success {
                 self?.alertMessage = "Pylls couldn’t open \(name). Ask a grown-up to check its links in the Grown-ups area."
+            }
+        }
+    }
+}
+
+struct LeaveGateRequest: Identifiable {
+    let id = UUID()
+    let name: String
+    let proceed: @MainActor () -> Void
+}
+
+/// "Grown-up OK to leave Pylls": on by default once a Parent PIN exists.
+enum LeaveGate {
+    static let key = "pylls.leave-gate.v1"
+
+    static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? true
+    }
+
+    @MainActor
+    static var isRequired: Bool {
+        isEnabled && ParentPINStore.read() != nil
+    }
+}
+
+/// Shown when Face ID / Touch ID isn't used or didn't work: the Parent PIN to leave Pylls.
+struct LeaveGateSheet: View {
+    let request: LeaveGateRequest
+    let onDone: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ParentPINView(title: "Leave Pylls for \(request.name)?", autoBiometrics: false) {
+                onDone()
+                request.proceed()
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Stay in Pylls", action: onDone)
+                }
             }
         }
     }
@@ -409,6 +482,9 @@ struct LauncherPane: View {
 #endif
         .sheet(isPresented: $showingAsk) {
             AskPyllSheet(simple: ageGroup == .little, group: ageGroup)
+        }
+        .sheet(item: $opener.leaveGate) { request in
+            LeaveGateSheet(request: request) { opener.leaveGate = nil }
         }
         .overlay {
             if isBedtime {

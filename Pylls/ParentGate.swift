@@ -7,6 +7,8 @@ import LocalAuthentication
 /// "Use PIN" falling back to the Parent PIN. Without biometrics it goes straight to PIN.
 struct ParentPINView: View {
     var title: String = "Grown-up area"
+    /// Off when the caller already tried Face ID / Touch ID (e.g. the leave-Pylls gate).
+    var autoBiometrics: Bool = true
     let onUnlock: () -> Void
 
     @AppStorage(ParentBiometricPreference.key) private var biometricEnabled = ParentBiometricPreference.defaultValue
@@ -92,7 +94,7 @@ struct ParentPINView: View {
     }
 
     private func autoPromptBiometrics() {
-        guard hasPIN, biometricEnabled, !promptedBiometrics, ParentBiometricOption.available() != nil else { return }
+        guard autoBiometrics, hasPIN, biometricEnabled, !promptedBiometrics, ParentBiometricOption.available() != nil else { return }
         promptedBiometrics = true
         unlockWithBiometrics()
     }

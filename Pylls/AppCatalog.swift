@@ -135,6 +135,13 @@ enum AppStoreSearch {
         return try JSONDecoder().decode(Response.self, from: data).results
     }
 
+    /// One app by its App Store id (for "Use the App Store icon").
+    static func lookup(id: Int) async -> AppStoreResult? {
+        guard let url = URL(string: "https://itunes.apple.com/lookup?id=\(id)&country=us"),
+              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        return (try? JSONDecoder().decode(Response.self, from: data))?.results.first
+    }
+
     /// Downloads an icon and saves it as a tile picture. Returns its file name.
     static func cacheIcon(from url: URL?) async -> String? {
         guard let url, let response = try? await URLSession.shared.data(from: url),

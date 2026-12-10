@@ -227,6 +227,11 @@ final class LauncherStore: ObservableObject {
         KidAppShortcut(name: "Search", urlString: PyllsLink.search,
                        symbol: "magnifyingglass", colorIndex: LauncherPalette.searchPurple,
                        assetName: "tile-search", ageGroups: ["kids", "tweens"]),
+        // Khan Academy Kids (free, no ads). If the app link doesn't open, its App Store page does.
+        KidAppShortcut(name: "Khan Academy Kids", urlString: "khankids://",
+                       symbol: "graduationcap.fill", colorIndex: 0,
+                       fallbackURLString: "https://apps.apple.com/us/app/khan-academy-kids/id1378467217",
+                       ageGroups: ["little"], appStoreID: 1378467217),
         // Lingokids app (bundle id es.monkimun.lingokids); App Store page if it isn't installed.
         KidAppShortcut(name: "Lingokids", urlString: "lingokids://",
                        symbol: "star.fill", colorIndex: 4,
@@ -330,6 +335,19 @@ final class LauncherStore: ObservableObject {
         }
         defaults.set(true, forKey: seededKey)
 
+        // 1.3: Khan Academy Kids joins the Little Kids Home on existing installs too.
+        if !defaults.bool(forKey: "pylls.khan-kids-added.v1") {
+            defaults.set(true, forKey: "pylls.khan-kids-added.v1")
+            if !shortcuts.contains(where: { $0.appStoreID == 1378467217 }),
+               let khan = Self.defaultShortcuts.first(where: { $0.appStoreID == 1378467217 }) {
+                let lingoIndex = shortcuts.firstIndex { $0.assetName == "app-lingokids" }
+                shortcuts.insert(khan, at: lingoIndex.map { $0 + 1 } ?? shortcuts.count)
+                persistShortcuts()
+            }
+        }
+        // Tiles without their own picture get the app's App Store icon once.
+        Task { [weak self] in await self?.fetchMissingAppIcons() }
+
         // The built-in Games tile used to open pbskids.org/games; it now opens Pylls' Games screen.
         if !defaults.bool(forKey: "pylls.games-tile-migrated.v1") {
             defaults.set(true, forKey: "pylls.games-tile-migrated.v1")
@@ -391,6 +409,44 @@ final class LauncherStore: ObservableObject {
         shortcuts.append(savedShortcut)
         persistShortcuts()
         return true
+    }
+
+    /// Changes a tile's picture and color from the Grown-ups area. `imageData` nil keeps
+    /// the current picture unless `resetPicture` is set, which goes back to the built-in one.
+    @discardableResult
+    func updateIcon(for shortcut: KidAppShortcut, imageData: Data?, colorIndex: Int, resetPicture: Bool = false) -> Bool {
+        guard let index = shortcuts.firstIndex(where: { $0.id == shortcut.id }) else { return false }
+        var item = shortcuts[index]
+        let oldFile = item.tileImageFilename
+        if let imageData {
+            guard let filename = ShortcutImageStore.save(imageData) else { return false }
+            item.tileImageFilename = filename
+        } else if resetPicture {
+            item.tileImageFilename = nil
+            item.assetName = Self.defaultShortcuts.first { $0.name == item.name || ($0.appStoreID != nil && $0.appStoreID == item.appStoreID) }?.assetName ?? item.assetName
+        }
+        item.colorIndex = colorIndex
+        shortcuts[index] = item
+        persistShortcuts()
+        if let oldFile, oldFile != item.tileImageFilename { ShortcutImageStore.delete(named: oldFile) }
+        return true
+    }
+
+    /// Sets a tile's picture to an already-saved file (e.g. a cached App Store icon).
+    func setTileImageFile(_ filename: String, for id: UUID) {
+        guard let index = shortcuts.firstIndex(where: { $0.id == id }) else { return }
+        let oldFile = shortcuts[index].tileImageFilename
+        shortcuts[index].tileImageFilename = filename
+        persistShortcuts()
+        if let oldFile, oldFile != filename { ShortcutImageStore.delete(named: oldFile) }
+    }
+
+    private func fetchMissingAppIcons() async {
+        for shortcut in shortcuts where shortcut.tileImageFilename == nil && BundledArt.image(named: shortcut.assetName) == nil {
+            guard let id = shortcut.appStoreID, let result = await AppStoreSearch.lookup(id: id),
+                  let file = await AppStoreSearch.cacheIcon(from: result.artworkURL) else { continue }
+            setTileImageFile(file, for: shortcut.id)
+        }
     }
 
     func remove(_ shortcut: KidAppShortcut) {
