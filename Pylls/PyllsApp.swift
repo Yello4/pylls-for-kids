@@ -38,9 +38,18 @@ struct PyllsApp: App {
 /// Pylls has no tab bar: Home is the root; Search is pushed from its tile,
 /// Ask Pyll opens from the bottom bar, and Grown-ups opens from the lock button.
 struct RootView: View {
+    @State private var showStartup = StartupAnimation.shouldPlay
+
     var body: some View {
-        HomeView()
-            .tint(PyllsTheme.band)
+        ZStack {
+            HomeView()
+                .tint(PyllsTheme.band)
+            if showStartup {
+                StartupAnimationView { showStartup = false }
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
     }
 }
 

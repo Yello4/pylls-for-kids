@@ -148,6 +148,7 @@ jobs:
           SHOT_WAIT=10 shot 09-grownups-math -PyllsAgeGroup kids -PyllsStartScreen grownups
           SHOT_WAIT=12 shot 09-sibling-math -PyllsAgeGroup tweens -PyllsStartScreen sibling
           SHOT_WAIT=10 shot 10-movies -PyllsAgeGroup kids -PyllsStartScreen watch -PyllsScreenshotMovies YES
+          shot 11-startup -PyllsAgeGroup kids -PyllsScreenshotStartup YES
           # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.
           t 120 xcrun simctl terminate "$UDID" com.yello4.pylls || true
           t 300 xcrun simctl launch "$UDID" com.yello4.pylls -PyllsAgeGroup kids -PyllsStartScreen reader -PyllsScreenshotFlip YES || true
