@@ -39,8 +39,6 @@ struct KidAppCatalogEntry: Identifiable, Hashable, Sendable {
         .init(name: "Duolingo ABC", scheme: nil, appStoreID: 1440502568, symbol: "textformat.abc", colorIndex: 2),
         .init(name: "Duolingo", scheme: "duolingo", appStoreID: 570060128, symbol: "bubble.left.and.bubble.right.fill", colorIndex: 2),
         .init(name: "Epic", scheme: nil, appStoreID: 719219382, symbol: "books.vertical.fill", colorIndex: 3),
-        .init(name: "Netflix", scheme: "nflx", appStoreID: 363590051, symbol: "film.fill", colorIndex: LauncherPalette.red),
-        .init(name: "Disney+", scheme: "disneyplus", appStoreID: 1446075923, symbol: "sparkles.tv.fill", colorIndex: LauncherPalette.royalBlue),
         .init(name: "Prime Video", scheme: "aiv", appStoreID: 545519333, symbol: "play.tv.fill", colorIndex: 0),
         .init(name: "Hulu", scheme: "hulu", appStoreID: 376510438, symbol: "tv.fill", colorIndex: 2),
         .init(name: "YouTube", scheme: "youtube", appStoreID: 544007664, symbol: "play.rectangle.fill", colorIndex: LauncherPalette.red),
