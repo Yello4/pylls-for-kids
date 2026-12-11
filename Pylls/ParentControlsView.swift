@@ -265,6 +265,9 @@ struct GrownUpsView: View {
             Section {
                 TextField("Child’s name", text: $childName)
                 ProfilePhotoPicker()
+                DisclosureGroup("Preset profile pictures") {
+                    ProfilePresetGrid(editable: true)
+                }
             } header: {
                 Text("Child")
             } footer: {

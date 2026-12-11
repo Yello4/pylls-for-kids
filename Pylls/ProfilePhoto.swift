@@ -85,6 +85,91 @@ struct ProfilePhotoPicker: View {
     private func setFile(_ new: String?) {
         let old = fileName
         fileName = new ?? ""
-        if !old.isEmpty, old != fileName { ShortcutImageStore.delete(named: old) }
+        if !old.isEmpty, old != fileName, !ProfilePresets.load().contains(old) { ShortcutImageStore.delete(named: old) }
+    }
+}
+
+/// Profile pictures a grown-up saves ahead of time. Kids pick one in My options; grown-ups add or remove them.
+enum ProfilePresets {
+    static let key = "pylls.child-photo-presets"
+
+    static func load() -> [String] {
+        (UserDefaults.standard.array(forKey: key) as? [String]) ?? []
+    }
+
+    static func save(_ files: [String]) {
+        UserDefaults.standard.set(files, forKey: key)
+    }
+}
+
+/// Grid of preset pictures. Tap one to make it the profile picture. Grown-ups (editable) can add and remove.
+struct ProfilePresetGrid: View {
+    let editable: Bool
+    @AppStorage(ProfilePhotoKeys.fileName) private var current = ""
+    @State private var presets: [String] = ProfilePresets.load()
+    @State private var adding: PhotosPickerItem?
+
+    private let columns = [GridItem(.adaptive(minimum: 64), spacing: 12)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if presets.isEmpty && editable {
+                Text("No preset pictures yet.").font(.footnote).foregroundStyle(.secondary)
+            }
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(presets, id: \.self) { file in
+                    Button { current = file } label: {
+                        presetImage(file)
+                            .frame(width: 64, height: 64)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(current == file ? Color.accentColor : Color.clear, lineWidth: 4))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(current == file ? "Profile picture, selected" : "Profile picture")
+                    .contextMenu {
+                        if editable {
+                            Button("Remove", role: .destructive) { remove(file) }
+                        }
+                    }
+                }
+            }
+            if editable {
+                PhotosPicker(selection: $adding, matching: .images) {
+                    Label("Add Preset Picture", systemImage: "plus.circle.fill")
+                }
+                Text("Kids can pick any of these from My options. Press and hold one to remove it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: adding) { item in add(item) }
+    }
+
+    @ViewBuilder private func presetImage(_ file: String) -> some View {
+        if let image = ShortcutImageStore.image(named: file) {
+            Image(platformImage: image).resizable().scaledToFill()
+        } else {
+            Color.gray.opacity(0.3)
+        }
+    }
+
+    private func add(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        Task {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let optimized = PlatformImageTools.optimizedJPEGData(from: data),
+                  let saved = ShortcutImageStore.save(optimized) else { return }
+            await MainActor.run {
+                presets.append(saved)
+                ProfilePresets.save(presets)
+                adding = nil
+            }
+        }
+    }
+
+    private func remove(_ file: String) {
+        presets.removeAll { $0 == file }
+        ProfilePresets.save(presets)
+        if current == file { current = "" }
+        ShortcutImageStore.delete(named: file)
     }
 }

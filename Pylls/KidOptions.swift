@@ -155,6 +155,12 @@ struct KidOptionsView: View {
                         }
                     }
 
+                    if !ProfilePresets.load().isEmpty {
+                        card("My picture") {
+                            ProfilePresetGrid(editable: false)
+                        }
+                    }
+
                     card("Ask a grown-up") {
                         ForEach(["More screen time", "A new app or game", "Help with something"], id: \.self) { text in
                             Button {
@@ -175,7 +181,7 @@ struct KidOptionsView: View {
 
                     if siblingEnabled {
                         Button { showingSibling = true } label: {
-                            Label(siblingName.isEmpty ? "Older sibling settings" : "\(siblingName)’s settings", systemImage: "person.2.fill")
+                            Label(siblingName.isEmpty ? "Teen settings" : "\(siblingName)’s settings", systemImage: "person.2.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -225,7 +231,7 @@ enum SiblingSettings {
     static var canApproveLeave: Bool { isEnabled && UserDefaults.standard.bool(forKey: canLeaveKey) }
     static var name: String {
         let n = UserDefaults.standard.string(forKey: nameKey) ?? ""
-        return n.isEmpty ? "Older sibling" : n
+        return n.isEmpty ? "Teen" : n
     }
 }
 
@@ -345,18 +351,18 @@ struct SiblingGrownUpsSection: View {
         }
 
         Section {
-            Toggle("Older sibling helper", isOn: $enabled)
+            Toggle("Teen helper", isOn: $enabled)
             if enabled {
-                TextField("Sibling’s name (optional)", text: $name)
-                Toggle("Sibling can OK leaving Pylls", isOn: $canLeave)
-                NavigationLink("Open \(name.isEmpty ? "sibling" : name)’s settings") {
+                TextField("Teen’s name (optional)", text: $name)
+                Toggle("Teen can OK leaving Pylls", isOn: $canLeave)
+                NavigationLink("Open \(name.isEmpty ? "Teen" : name)’s settings") {
                     GrownUpsView(sibling: true)
                 }
             }
         } header: {
-            Text("Older sibling")
+            Text("Teen")
         } footer: {
-            Text("An older brother or sister unlocks with a 4th-grade math problem (like 67 × 8) and gets the same settings as Grown-ups: shortcuts, apps, games, books, screen time, holiday, and requests. They can’t change your Parent PIN, Face ID, the leave-Pylls lock, Kid Lock, Guided Access, Screen Time apps, Pyll AI keys, or these sibling settings. They open it from the palette button on Home.")
+            Text("A teen in the family unlocks with a 4th-grade math problem (like 67 × 8) and gets the same settings as Grown-ups: shortcuts, apps, games, books, screen time, holiday, and requests. They can’t change your Parent PIN, Face ID, the leave-Pylls lock, Kid Lock, Guided Access, Screen Time apps, Pyll AI keys, or these Teen settings. They open it from the palette button on Home.")
         }
     }
 }
