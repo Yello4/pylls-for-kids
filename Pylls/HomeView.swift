@@ -991,7 +991,7 @@ private struct TweensHome: View {
                 sectionTitle("Books")
                     .padding(.top, 6)
                 if books.isEmpty {
-                    Text(term.isEmpty ? "No books yet. A grown-up can add PDFs or links." : "No books match.")
+                    Text(term.isEmpty ? "Oops! It looks like your grown-up hasn’t added any books!" : "No books match.")
                         .font(.subheadline)
                         .foregroundStyle(Color(white: 0.4))
                 } else {
