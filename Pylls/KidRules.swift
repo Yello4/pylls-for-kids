@@ -194,7 +194,9 @@ final class KidRulesStore: ObservableObject {
 
     /// Approved domains for the in-app web view, or nil when any site may load.
     func allowedDomains(for group: AgeGroup) -> [String]? {
-        group == .tweens && data.approvedSitesEnabled ? data.approvedDomains : nil
+        guard group == .tweens && data.approvedSitesEnabled else { return nil }
+        // Holiday games (e.g. NORAD Tracks Santa) stay reachable while the theme is on.
+        return HolidayTheme.isActiveNow ? data.approvedDomains + GameCatalog.holidayDomains : data.approvedDomains
     }
 
     nonisolated static func isAllowed(host: String?, domains: [String]) -> Bool {

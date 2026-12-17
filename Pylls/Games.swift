@@ -79,6 +79,36 @@ enum GameCatalog {
                     groups: [.tweens])
     ]
 
+    /// Holiday-only games. They show on every age group's Games screen while the
+    /// holiday theme is on (Auto: Dec 1 – Jan 1) and disappear on their own afterwards.
+    /// They are not saved to the kid's list, so grown-ups don't have to remove them.
+    static let holiday: [CuratedGame] = [
+        // NORAD Tracks Santa: official site, daily-unlock games in December,
+        // live Santa tracking on Dec 24.
+        CuratedGame(name: "NORAD Tracks Santa", source: "noradsanta.org",
+                    urlString: "https://www.noradsanta.org", fallbackURLString: nil,
+                    appStoreID: nil, symbol: "sparkles", colorIndex: LauncherPalette.royalBlue,
+                    assetName: "game-noradsanta", groups: [.little, .kids, .tweens])
+    ]
+
+    static let holidayDomains = ["noradsanta.org"]
+
+    /// Built once so the tiles keep stable ids between redraws.
+    private static let holidayShortcuts: [(CuratedGame, KidAppShortcut)] =
+        holiday.map { ($0, $0.makeGame()) }
+
+    /// Holiday games for this age group, skipping any the kid's list already has.
+    static func seasonalGames(for group: AgeGroup, existing: [KidAppShortcut]) -> [KidAppShortcut] {
+        guard HolidayTheme.isActiveNow else { return [] }
+        return holidayShortcuts.compactMap { curated, shortcut in
+            guard curated.groups.contains(group) else { return nil }
+            let duplicate = existing.contains {
+                $0.urlString == shortcut.urlString || $0.name.caseInsensitiveCompare(shortcut.name) == .orderedSame
+            }
+            return duplicate ? nil : shortcut
+        }
+    }
+
     /// First-run Games screens, one list per age group.
     static func defaultGames() -> [String: [KidAppShortcut]] {
         var result: [String: [KidAppShortcut]] = [:]
@@ -104,7 +134,8 @@ struct GamesView: View {
     }
 
     var body: some View {
-        let games = library.games(for: ageGroup)
+        let saved = library.games(for: ageGroup)
+        let games = GameCatalog.seasonalGames(for: ageGroup, existing: saved) + saved
         ScrollView {
             VStack(spacing: 20) {
                 HStack {
