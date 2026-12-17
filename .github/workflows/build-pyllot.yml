@@ -15,6 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Select Xcode 26 when the runner has it (Liquid Glass SDK)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$X" ]; then
+            sudo xcode-select -s "$X/Contents/Developer"
+            echo "Selected $X"
+          else
+            echo "::warning::No Xcode 26 on this runner; Liquid Glass builds use the material fallback"
+          fi
+          xcodebuild -version
+          xcrun simctl list runtimes || true
+
       - name: Show Xcode version
         run: xcodebuild -version
 
@@ -159,6 +171,7 @@ jobs:
           SHOT_WAIT=10 shot 04-kid-settings -PyllotScreen kid-settings -PyllotKid 1
           shot 05-pair -PyllotScreen pair
           shot 06-settings -PyllotScreen settings
+          shot glass-home -PlaypodLiquidGlass YES
           # Sync status from a real (not sample) launch with nothing paired. The local link and the
           # relay are switched off so CI never reaches ntfy.sh or the runner's network.
           echo "::group::shot 07-sync-status ($(date -u +%T))"

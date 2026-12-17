@@ -12,7 +12,7 @@ struct PyllotApp: App {
                 .tint(PyllotTheme.band)
                 .onAppear {
                     store.start()
-                    if !PyllotDebug.sample { PyllotStore.requestNotificationPermission() }
+                    if !PyllotDebug.sample && !PlaypodSyncSettings.debugLocalOff { PyllotStore.requestNotificationPermission() }
                 }
                 .onChange(of: scenePhase) { phase in
                     // Check for news from Pylls as soon as Pyllot comes to the foreground.

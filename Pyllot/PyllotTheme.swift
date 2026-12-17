@@ -105,6 +105,7 @@ struct PyllotCard<Content: View>: View {
     let symbol: String
     let color: Color
     @ViewBuilder var content: Content
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -123,7 +124,8 @@ struct PyllotCard<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PyllotTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(glass ? Color.clear : PyllotTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .playpodGlass(glass, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: .black.opacity(0.07), radius: 6, y: 3)
     }
 }
@@ -173,13 +175,26 @@ struct PillButtonStyle: ButtonStyle {
     var filled = true
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(PyllotTheme.rounded(15, .bold))
-            .foregroundStyle(filled ? Color.white : color)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(filled ? color : color.opacity(0.12), in: Capsule())
-            .opacity(configuration.isPressed ? 0.75 : 1)
+        PillBody(label: configuration.label, pressed: configuration.isPressed, color: color, filled: filled)
+    }
+
+    private struct PillBody<Label: View>: View {
+        let label: Label
+        let pressed: Bool
+        let color: Color
+        let filled: Bool
+        @AppStorage(LiquidGlass.key) private var glass = false
+
+        var body: some View {
+            label
+                .font(PyllotTheme.rounded(15, .bold))
+                .foregroundStyle(filled ? Color.white : color)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(filled ? color.opacity(glass ? 0.7 : 1) : color.opacity(0.12), in: Capsule())
+                .playpodGlass(glass, in: Capsule(), interactive: true)
+                .opacity(pressed ? 0.75 : 1)
+        }
     }
 }
 

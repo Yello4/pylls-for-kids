@@ -15,6 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Select Xcode 26 when the runner has it (Liquid Glass SDK)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$X" ]; then
+            sudo xcode-select -s "$X/Contents/Developer"
+            echo "Selected $X"
+          else
+            echo "::warning::No Xcode 26 on this runner; Liquid Glass builds use the material fallback"
+          fi
+          xcodebuild -version
+          xcrun simctl list runtimes || true
+
       - name: Show Xcode version
         run: xcodebuild -version
 
@@ -151,6 +163,8 @@ jobs:
           shot 11-startup -PyllsAgeGroup kids -PyllsScreenshotStartup YES
           # Grown-ups → Pyllot: pairing QR/code, sync status line, internet sync switch.
           SHOT_WAIT=12 shot 13-pyllot-sync -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsScreenshotGrownUpsPyllot YES
+          # Optional Liquid Glass look (Grown-ups → Look); real glass on iOS 26 when built with Xcode 26.
+          shot pylls-glass-home -PyllsAgeGroup kids -PlaypodLiquidGlass YES
           # Santa Tracker tile (noradsanta.org) on the Games screen while the holiday theme is on.
           shot 12-norad-games -PyllsAgeGroup kids -PyllsStartScreen games -PyllsForceHoliday YES
           shot 12-norad-games-tweens -PyllsAgeGroup tweens -PyllsStartScreen games -PyllsForceHoliday YES

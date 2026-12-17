@@ -78,6 +78,7 @@ struct GrownUpsView: View {
     @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
     @AppStorage(KidLock.macKidLockKey) private var macKidLock = true
     @AppStorage(LeaveGate.key) private var leaveGate = true
+    @AppStorage(LiquidGlass.key) private var liquidGlass = false
     @AppStorage(AgeGroup.storageKey) private var ageGroupRaw = AgeGroup.default.rawValue
     @AppStorage(AgeGroup.littleLabelsKey) private var littleLabels = true
 
@@ -364,6 +365,14 @@ struct GrownUpsView: View {
 #endif
 
             PyllAISection()
+
+            Section {
+                Toggle("Liquid Glass", isOn: $liquidGlass)
+            } header: {
+                Text("Look")
+            } footer: {
+                Text("Off keeps the classic Pylls look. " + LiquidGlass.settingFootnote)
+            }
 
             Section("Security") {
                 Toggle("Unlock with a math problem", isOn: $mathUnlock)

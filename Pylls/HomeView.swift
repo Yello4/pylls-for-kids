@@ -598,6 +598,7 @@ private struct GrownUpsLockButton: View {
     var size: CGFloat = 84
     let action: () -> Void
     @ObservedObject private var rules = KidRulesStore.shared
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     var body: some View {
         Button(action: action) {
@@ -605,7 +606,8 @@ private struct GrownUpsLockButton: View {
                 .font(.system(size: size * 0.4, weight: .semibold))
                 .foregroundStyle(Color.white)
                 .frame(width: size, height: size)
-                .background(PyllsTheme.lockBlue, in: Circle())
+                .background(glass ? PyllsTheme.lockBlue.opacity(0.6) : PyllsTheme.lockBlue, in: Circle())
+                .playpodGlass(glass, in: Circle(), interactive: true)
                 .shadow(color: Color(red: 0.55, green: 0.40, blue: 0.95).opacity(0.35), radius: size * 0.12, y: 4)
                 .overlay(alignment: .topTrailing) {
                     if !rules.data.requests.isEmpty {
@@ -653,6 +655,7 @@ private struct KidsHome: View {
     let onAsk: () -> Void
     @AppStorage(KidFeatureKeys.starsTile) private var starsTile = true
     @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
 
@@ -666,15 +669,17 @@ private struct KidsHome: View {
                 if tiles.isEmpty {
                     HomeEmptyState()
                 } else {
-                    LazyVGrid(columns: columns, spacing: 20) {
-                        ForEach(tiles) { shortcut in
-                            Button {
-                                opener.open(shortcut)
-                            } label: {
-                                HomeTile(shortcut: shortcut)
+                    PlaypodGlassContainer(enabled: glass, spacing: 24) {
+                        LazyVGrid(columns: columns, spacing: 20) {
+                            ForEach(tiles) { shortcut in
+                                Button {
+                                    opener.open(shortcut)
+                                } label: {
+                                    HomeTile(shortcut: shortcut)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(shortcut.name)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(shortcut.name)
                         }
                     }
                     .frame(maxWidth: 520)
@@ -711,6 +716,8 @@ private struct KidsHome: View {
             KidOptionsButton(size: 60, group: .kids)
             GrownUpsLockButton(action: onGrownUps)
         }
+        .padding(glass ? 10 : 0)
+        .playpodGlass(glass, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
     private var greeting: some View {
@@ -731,6 +738,7 @@ private struct KidsHome: View {
 
 private struct HomeTile: View {
     let shortcut: KidAppShortcut
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -744,6 +752,8 @@ private struct HomeTile: View {
                 .minimumScaleFactor(0.8)
                 .frame(minHeight: 44, alignment: .top)
         }
+        .padding(glass ? 10 : 0)
+        .playpodGlass(glass, in: RoundedRectangle(cornerRadius: 30, style: .continuous), interactive: true)
         .contentShape(Rectangle())
     }
 }

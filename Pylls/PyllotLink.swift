@@ -371,6 +371,7 @@ struct PyllotLinkSection: View {
     @AppStorage(PlaypodSyncSettings.relayURLKey) private var relayURL = RelayClient.defaultBaseURL
     @State private var relayDraft = ""
     @State private var relayMessage: String?
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     var body: some View {
         Section {
@@ -393,6 +394,7 @@ struct PyllotLinkSection: View {
             }
             .padding(.vertical, 4)
             Button("New code") { agent.newCode() }
+                .playpodGlassButton(glass)
 
             HStack(spacing: 8) {
                 Image(systemName: hub.status().symbol)

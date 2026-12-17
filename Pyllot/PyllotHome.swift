@@ -3,6 +3,7 @@ import SwiftUI
 struct PyllotHomeView: View {
     @EnvironmentObject private var store: PyllotStore
     @Binding var path: [PyllotRoute]
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     private var pendingCount: Int {
         store.kids.reduce(0) { $0 + ($1.snapshot?.requests.count ?? 0) }
@@ -35,7 +36,8 @@ struct PyllotHomeView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 18)
-                    .background(PyllotTheme.band, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(glass ? PyllotTheme.band.opacity(0.7) : PyllotTheme.band, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .playpodGlass(glass, in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true)
                     .shadow(color: PyllotTheme.band.opacity(0.35), radius: 8, y: 4)
                 }
                 .buttonStyle(.plain)
@@ -50,6 +52,7 @@ struct PyllotHomeView: View {
             .frame(maxWidth: .infinity)
         }
         .background(PyllotTheme.cream.ignoresSafeArea())
+        .playpodGlassBars(glass)
         .refreshable { store.sync() }
 #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
@@ -73,7 +76,8 @@ struct PyllotHomeView: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(PyllotTheme.band)
                     .frame(width: 44, height: 44)
-                    .background(Color.white, in: Circle())
+                    .background(glass ? Color.clear : Color.white, in: Circle())
+                    .playpodGlass(glass, in: Circle(), interactive: true)
                     .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
             }
             .buttonStyle(.plain)
@@ -162,6 +166,7 @@ struct SyncStatusPill: View {
 struct KidCard: View {
     let kid: PairedKid
     var syncLine: String? = nil
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     var body: some View {
         let snap = kid.snapshot
@@ -216,7 +221,8 @@ struct KidCard: View {
                 .foregroundStyle(Color(white: 0.6))
         }
         .padding(16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(glass ? Color.clear : Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .playpodGlass(glass, in: RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true)
         .shadow(color: .black.opacity(0.07), radius: 6, y: 3)
         .contentShape(Rectangle())
     }
@@ -231,6 +237,7 @@ struct PyllotSettingsView: View {
     @EnvironmentObject private var store: PyllotStore
     @AppStorage(PyllotStore.parentNameKey) private var parentName = ""
     @AppStorage(PyllotStore.notificationsKey) private var notifications = true
+    @AppStorage(LiquidGlass.key) private var liquidGlass = false
     @AppStorage(PlaypodSyncSettings.relayURLKey) private var relayURL = RelayClient.defaultBaseURL
     @State private var relayDraft = ""
     @State private var relayMessage: String?
@@ -286,6 +293,13 @@ struct PyllotSettingsView: View {
                 Text("Relay server")
             } footer: {
                 Text("ntfy.sh by default. You can run your own ntfy server and enter its address here and in Pylls.")
+            }
+            Section {
+                Toggle("Liquid Glass", isOn: $liquidGlass)
+            } header: {
+                Text("Look")
+            } footer: {
+                Text("Off keeps the classic Pyllot look. " + LiquidGlass.settingFootnote)
             }
             Section {
                 LabeledContent("App", value: "Pyllot by Playpod")

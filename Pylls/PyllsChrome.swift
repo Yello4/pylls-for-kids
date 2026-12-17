@@ -111,6 +111,7 @@ struct AssistantButtonArt: View {
 /// Full-width blue band with the "ASK ME ANYTHING" pill and the Pyll assistant button.
 struct AskPyllBar: View {
     let onTap: () -> Void
+    @AppStorage(LiquidGlass.key) private var glass = false
 
     var body: some View {
         Button(action: onTap) {
@@ -120,7 +121,8 @@ struct AskPyllBar: View {
                     .foregroundStyle(Color(white: 0.42))
                     .padding(.leading, 86)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .background(Color.white, in: Capsule())
+                    .background(glass ? Color.white.opacity(0.35) : Color.white, in: Capsule())
+                    .playpodGlass(glass, in: Capsule(), interactive: true)
                     .shadow(color: .black.opacity(0.18), radius: 6, x: 3, y: 4)
 
                 AssistantButtonArt()
@@ -132,7 +134,8 @@ struct AskPyllBar: View {
             .padding(.top, 20)
             .padding(.bottom, 14)
             .frame(maxWidth: .infinity)
-            .background(PyllsTheme.band.ignoresSafeArea(edges: .bottom))
+            .background((glass ? PyllsTheme.band.opacity(0.45) : PyllsTheme.band).ignoresSafeArea(edges: .bottom))
+            .playpodGlass(glass, in: Rectangle())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
