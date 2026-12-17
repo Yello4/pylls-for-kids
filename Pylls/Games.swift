@@ -85,7 +85,7 @@ enum GameCatalog {
     static let holiday: [CuratedGame] = [
         // NORAD Tracks Santa: official site, daily-unlock games in December,
         // live Santa tracking on Dec 24.
-        CuratedGame(name: "NORAD Tracks Santa", source: "noradsanta.org",
+        CuratedGame(name: "Santa Tracker", source: "noradsanta.org",
                     urlString: "https://www.noradsanta.org", fallbackURLString: nil,
                     appStoreID: nil, symbol: "sparkles", colorIndex: LauncherPalette.royalBlue,
                     assetName: "game-noradsanta", groups: [.little, .kids, .tweens])

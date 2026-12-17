@@ -149,7 +149,7 @@ jobs:
           SHOT_WAIT=12 shot 09-sibling-math -PyllsAgeGroup tweens -PyllsStartScreen sibling
           SHOT_WAIT=10 shot 10-movies -PyllsAgeGroup kids -PyllsStartScreen watch -PyllsScreenshotMovies YES
           shot 11-startup -PyllsAgeGroup kids -PyllsScreenshotStartup YES
-          # NORAD Tracks Santa tile on the Games screen while the holiday theme is on.
+          # Santa Tracker tile (noradsanta.org) on the Games screen while the holiday theme is on.
           shot 12-norad-games -PyllsAgeGroup kids -PyllsStartScreen games -PyllsForceHoliday YES
           shot 12-norad-games-tweens -PyllsAgeGroup tweens -PyllsStartScreen games -PyllsForceHoliday YES
           # Reader with a generated 5-page test PDF; the page turn is slowed down to catch it mid-curl.

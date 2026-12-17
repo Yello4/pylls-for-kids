@@ -58,8 +58,8 @@ struct PyllotHomeView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
-            PyllotPyll()
-                .frame(width: 64, height: 36)
+            PyllotMascot()
+                .frame(width: 64, height: 52)
             VStack(alignment: .leading, spacing: 0) {
                 PyllotOutlinedText("Pyllot", size: 40)
                 Text("by Playpod")
@@ -104,7 +104,7 @@ struct PyllotHomeView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            PyllotPyll().frame(width: 110, height: 60)
+            PyllotMascot().frame(width: 96, height: 83)
                 .padding(.top, 24)
             Text("NO KIDS PAIRED YET")
                 .font(PyllotTheme.heavy(20))

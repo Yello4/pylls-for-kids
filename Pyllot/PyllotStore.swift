@@ -228,7 +228,7 @@ final class PyllotStore: ObservableObject {
                       LinkedTile(name: "PBS KIDS Video", urlString: "pbskidsvideo://", kind: "app"),
                       LinkedTile(name: "Khan Academy Kids", urlString: "https://learn.khanacademy.org/khan-academy-kids/", kind: "website")]
         maya.games = [LinkedTile(name: "PBS KIDS Games", urlString: "https://pbskids.org/games", kind: "game"),
-                      LinkedTile(name: "NORAD Tracks Santa", urlString: "https://www.noradsanta.org", kind: "game"),
+                      LinkedTile(name: "Santa Tracker", urlString: "https://www.noradsanta.org", kind: "game"),
                       LinkedTile(name: "Sesame Street Games", urlString: "https://www.sesamestreet.org/games", kind: "game")]
         maya.books = [LinkedBook(title: "The Snowy Day"), LinkedBook(title: "Space Facts", isPDF: true)]
         maya.requests = [LinkedRequest(text: "Can I get Toca Boca World?", group: "kids", date: now.addingTimeInterval(-600)),

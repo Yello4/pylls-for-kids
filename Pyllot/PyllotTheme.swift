@@ -56,6 +56,29 @@ struct PyllotOutlinedText: View {
     }
 }
 
+/// The Pyllot app icon art (purple cloud with two eyes), used as the in-app logo.
+struct PyllotLogo: View {
+    var body: some View {
+        Image("PyllotLogo")
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(1, contentMode: .fit)
+            .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Pyllot's mascot: the flat purple cloud with two eyes, for the top of the screen.
+struct PyllotMascot: View {
+    var body: some View {
+        Image("PyllotMascot")
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(contentMode: .fit)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Pyll, the little blue capsule with two eyes (same art as Pylls' logo).
 struct PyllotPyll: View {
     var body: some View {

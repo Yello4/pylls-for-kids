@@ -15,8 +15,10 @@ struct PairKidView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                PyllotOutlinedText("Pair a kid", size: 36)
+                PyllotLogo()
+                    .frame(width: 72, height: 72)
                     .padding(.top, 6)
+                PyllotOutlinedText("Pair a kid", size: 36)
 
                 PyllotCard(title: "1. On the kid’s device", symbol: "ipad.and.iphone", color: PyllotTheme.band) {
                     Text("Open Pylls, tap the lock to go to Grown-ups, and scroll to Pyllot. You’ll see a QR code and a 6-digit code.")
