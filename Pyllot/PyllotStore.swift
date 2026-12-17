@@ -275,6 +275,20 @@ final class PyllotStore: ObservableObject {
         case .setHolidayMode(let m): s.holidayMode = m
         case .setAIKey: s.aiConfigured = true
         case .setParentPIN: s.pinSet = true
+        case .setSchedule(let slots): s.editExtras { $0.schedule = slots }
+        case .addChore(let c): s.editExtras { $0.chores.append(c) }
+        case .removeChore(let id): s.editExtras { $0.chores.removeAll { $0.id == id } }
+        case .approveChore(let id):
+            s.editExtras { e in if let i = e.chores.firstIndex(where: { $0.id == id }) { e.chores[i].state = "approved" } }
+        case .declineChore(let id):
+            s.editExtras { e in if let i = e.chores.firstIndex(where: { $0.id == id }) { e.chores[i].state = "declined" } }
+        case .ping: break
+        case .pauseNow(let m): s.editExtras { $0.pausedUntil = m > 0 ? Date().addingTimeInterval(Double(m) * 60) : Date.distantFuture }
+        case .resume: s.editExtras { $0.pausedUntil = nil }
+        case .customize(let c):
+            s.editExtras { $0.customization = c }
+            if !c.kidName.isEmpty { s.kidName = c.kidName }
+            s.ageGroup = c.ageGroup
         case .unlink: break
         }
     }
@@ -326,7 +340,29 @@ final class PyllotStore: ObservableObject {
                          LinkedActivity(name: "The Snowy Day", start: now.addingTimeInterval(-5400), seconds: 900),
                          LinkedActivity(name: "YouTube Kids", start: now.addingTimeInterval(-9000), seconds: 1560)]
         maya.pinSet = true
-        maya.appVersion = "1.3.1"
+        maya.appVersion = "1.4.0"
+        var mx = KidExtras()
+        mx.streak = 6
+        mx.stickersEarned = 14
+        mx.weekDays = [48, 72, 35, 90, 61, 84, 62]
+        mx.weekMinutesByKind = ["Games": 168, "Apps": 142, "Learning": 64, "Books": 50, "Websites": 28]
+        mx.topItems = [LinkedUsage(name: "PBS KIDS Games", kind: "Games", minutes: 121),
+                       LinkedUsage(name: "YouTube Kids", kind: "Apps", minutes: 98),
+                       LinkedUsage(name: "ABC", kind: "Learning", minutes: 40),
+                       LinkedUsage(name: "The Snowy Day", kind: "Books", minutes: 35),
+                       LinkedUsage(name: "Santa Tracker", kind: "Games", minutes: 30)]
+        mx.approvedThisWeek = 5
+        mx.deniedThisWeek = 2
+        mx.chores = [LinkedChore(title: "Make your bed", minutes: 5, state: "done", doneAt: now.addingTimeInterval(-900)),
+                     LinkedChore(title: "Feed the cat", minutes: 10),
+                     LinkedChore(title: "Tidy the toy box", minutes: 15, state: "approved")]
+        mx.schedule = DowntimeSlot.defaults().map { var d = $0; d.enabled = true; d.start = $0.weekday == 6 || $0.weekday == 7 ? 21 * 60 : 20 * 60; return d }
+        mx.customization = KidCustomization(kidName: "Maya", ageGroup: "kids", themeColor: "purple",
+                                            tileOrder: maya.tiles.map(\.id), hiddenTiles: [maya.tiles[2].id],
+                                            favoriteSubjects: ["Animals", "Space"], readingLevel: "Early reader",
+                                            welcomeMessage: "Hi Maya! Great job on your streak!", liquidGlass: false,
+                                            stickers: true, doodle: true, boredom: true, windDown: true)
+        maya.extras = mx
 
         var leo = KidSnapshot(deviceID: "sample-leo", kidName: "Leo", ageGroup: "tweens")
         leo.dailyLimitMinutes = 120

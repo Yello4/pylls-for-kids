@@ -172,6 +172,9 @@ jobs:
           shot 05-pair -PyllotScreen pair
           shot 06-settings -PyllotScreen settings
           shot glass-home -PlaypodLiquidGlass YES
+          SHOT_WAIT=10 shot report -PyllotScreen report -PyllotKid 0
+          SHOT_WAIT=10 shot chores -PyllotScreen chores -PyllotKid 0
+          SHOT_WAIT=10 shot customize -PyllotScreen customize -PyllotKid 0
           # Sync status from a real (not sample) launch with nothing paired. The local link and the
           # relay are switched off so CI never reaches ntfy.sh or the runner's network.
           echo "::group::shot 07-sync-status ($(date -u +%T))"

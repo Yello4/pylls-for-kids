@@ -70,6 +70,8 @@ struct LearnView: View {
 #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
 #endif
+        // Opening a learning item earns today's sticker (Sticker Book).
+        .onAppear { KidFunStore.shared.earnToday() }
     }
 }
 

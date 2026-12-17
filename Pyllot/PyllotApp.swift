@@ -29,6 +29,10 @@ enum PyllotRoute: Hashable {
     case kid(String)
     case pair
     case settings
+    case report(String)
+    case chores(String)
+    case schedule(String)
+    case customize(String)
 }
 
 struct PyllotRootView: View {
@@ -43,6 +47,10 @@ struct PyllotRootView: View {
                     case .kid(let id): KidDetailView(deviceID: id, path: $path)
                     case .pair: PairKidView(path: $path)
                     case .settings: PyllotSettingsView()
+                    case .report(let id): WeeklyReportView(deviceID: id)
+                    case .chores(let id): ChoresView(deviceID: id)
+                    case .schedule(let id): DowntimeScheduleView(deviceID: id)
+                    case .customize(let id): CustomizeKidView(deviceID: id)
                     }
                 }
         }
@@ -55,6 +63,10 @@ struct PyllotRootView: View {
         switch screen {
         case "kid", "requests", "kid-settings":
             return kids.isEmpty ? [] : [.kid(kids[index].deviceID)]
+        case "report": return kids.isEmpty ? [] : [.kid(kids[index].deviceID), .report(kids[index].deviceID)]
+        case "chores": return kids.isEmpty ? [] : [.kid(kids[index].deviceID), .chores(kids[index].deviceID)]
+        case "schedule": return kids.isEmpty ? [] : [.kid(kids[index].deviceID), .schedule(kids[index].deviceID)]
+        case "customize": return kids.isEmpty ? [] : [.kid(kids[index].deviceID), .customize(kids[index].deviceID)]
         case "pair": return [.pair]
         case "settings": return [.settings]
         default: return []

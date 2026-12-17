@@ -378,6 +378,10 @@ struct HomeView: View {
                 .environmentObject(library)
         }
         .overlay {
+            // Downtime / pause lock to Wind-down, and grown-up pings (from Pyllot).
+            KidFunOverlay(onGrownUps: { showingGrownUps = true })
+        }
+        .overlay {
             if showingGift {
                 GiftModeView(childName: childName) { showingGift = false }
             }
@@ -656,6 +660,7 @@ private struct KidsHome: View {
     @AppStorage(KidFeatureKeys.starsTile) private var starsTile = true
     @AppStorage(HolidayTheme.modeKey) private var holidayMode = "auto"
     @AppStorage(LiquidGlass.key) private var glass = false
+    @ObservedObject private var fun = KidFunStore.shared
 
     private let columns = [GridItem(.flexible(), spacing: 24), GridItem(.flexible(), spacing: 24)]
 
@@ -685,6 +690,8 @@ private struct KidsHome: View {
                     .frame(maxWidth: 520)
                 }
 
+                KidFunRow()
+
                 if starsTile {
                     StarsTile { opener.showingStickers = true }
                 }
@@ -706,13 +713,15 @@ private struct KidsHome: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            PyllLogo()
-                .frame(width: 64, height: 38)
+            // The kid's own Pyll (My Pyll avatar maker).
+            PyllAvatarView(config: fun.data.avatar)
+                .frame(width: 52, height: 52)
             Text("PYLLS")
                 .font(.system(size: 34, weight: .light))
                 .tracking(1)
                 .foregroundStyle(PyllsTheme.ink)
             Spacer()
+            if KidFunStore.shared.stickersOn { StreakFlameChip() }
             KidOptionsButton(size: 60, group: .kids)
             GrownUpsLockButton(action: onGrownUps)
         }

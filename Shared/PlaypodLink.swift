@@ -145,6 +145,9 @@ struct KidSnapshot: Codable, Equatable, Sendable {
     var pinSet: Bool = false
     var appVersion: String = ""
     var updated: Date = Date()
+    /// Weekly report, chores, schedule, customization (Pylls 1.4+). Optional so older saved
+    /// snapshots still decode.
+    var extras: KidExtras? = nil
 
     var group: PlaypodGroup { PlaypodGroup(rawValue: ageGroup) ?? .kids }
 
@@ -174,6 +177,17 @@ enum ParentAction: Codable, Equatable, Sendable {
     case setHolidayMode(String)
     case setAIKey(String)
     case setParentPIN(String)
+    case setSchedule([DowntimeSlot])
+    case addChore(LinkedChore)
+    case removeChore(id: UUID)
+    case approveChore(id: UUID)
+    case declineChore(id: UUID)
+    /// Full-screen friendly alert on Pylls: kind "timesup" or "dinner" (or "custom").
+    case ping(kind: String, message: String)
+    /// Pause Pylls now for `minutes` (0 = until resumed).
+    case pauseNow(minutes: Int)
+    case resume
+    case customize(KidCustomization)
     case unlink
 
     var summary: String {
@@ -195,6 +209,15 @@ enum ParentAction: Codable, Equatable, Sendable {
         case .setHolidayMode(let m): return "Holiday theme \(m)"
         case .setAIKey: return "Pyll AI key updated"
         case .setParentPIN: return "Parent PIN changed"
+        case .setSchedule: return "Downtime schedule updated"
+        case .addChore(let c): return "Chore added: \(c.title)"
+        case .removeChore: return "Chore removed"
+        case .approveChore: return "Chore approved"
+        case .declineChore: return "Chore declined"
+        case .ping(let kind, _): return kind == "dinner" ? "Dinner ping sent" : "Ping sent"
+        case .pauseNow: return "Paused"
+        case .resume: return "Resumed"
+        case .customize: return "Pylls customized"
         case .unlink: return "Unlinked"
         }
     }

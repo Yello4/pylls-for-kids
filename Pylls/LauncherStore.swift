@@ -547,6 +547,32 @@ final class LauncherStore: ObservableObject {
         persistGames()
     }
 
+    /// Puts shortcuts in this id order (ids not listed keep their place after them). Used by Pyllot's Customize.
+    func setShortcutOrder(_ ids: [UUID]) {
+        let rank = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        let ordered = shortcuts.enumerated().sorted { a, b in
+            (rank[a.element.id] ?? ids.count + a.offset) < (rank[b.element.id] ?? ids.count + b.offset)
+        }.map(\.element)
+        guard ordered.map(\.id) != shortcuts.map(\.id) else { return }
+        shortcuts = ordered
+        persistShortcuts()
+    }
+
+    /// Games whose names match a favorite subject come first (stable otherwise).
+    func surfaceGames(matching subjects: [String], in group: AgeGroup) {
+        let words = subjects.map { $0.lowercased() }.filter { !$0.isEmpty }
+        guard !words.isEmpty else { return }
+        let list = games(for: group)
+        let sorted = list.enumerated().sorted { a, b in
+            let ma = words.contains { a.element.name.lowercased().contains($0) || a.element.urlString.lowercased().contains($0) }
+            let mb = words.contains { b.element.name.lowercased().contains($0) || b.element.urlString.lowercased().contains($0) }
+            return ma != mb ? ma : a.offset < b.offset
+        }.map(\.element)
+        guard sorted.map(\.id) != list.map(\.id) else { return }
+        gamesByGroup[group.rawValue] = sorted
+        persistGames()
+    }
+
     func moveGames(in group: AgeGroup, fromOffsets source: IndexSet, toOffset destination: Int) {
         var list = games(for: group)
         list.move(fromOffsets: source, toOffset: destination)

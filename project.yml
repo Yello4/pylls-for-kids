@@ -80,6 +80,7 @@ targets:
       - path: Tests/PlaypodSyncTests
       - path: Shared/PlaypodSync/SyncCore.swift
       - path: Shared/PlaypodLink.swift
+      - path: Shared/PlaypodExtras.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yello4.playpod.synctests

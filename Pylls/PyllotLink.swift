@@ -233,6 +233,9 @@ final class PyllotLinkAgent: ObservableObject {
         if importantOnly {
             s.usedMinutesToday = 0
             s.activity = []
+            s.extras?.weekDays = []
+            s.extras?.weekMinutesByKind = [:]
+            s.extras?.topItems = []
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -282,6 +285,7 @@ final class PyllotLinkAgent: ObservableObject {
         snap.aiConfigured = PyllKeychain.read() != nil
         snap.pinSet = ParentPINStore.read() != nil
         snap.appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        snap.extras = KidFunStore.shared.extras(rules: rules, launcher: launcher)
         snap.updated = Date()
         return snap
     }
@@ -315,11 +319,13 @@ final class PyllotLinkAgent: ObservableObject {
         case .approveRequest(let id, let tile):
             if let request = rules.data.requests.first(where: { $0.id == id }) {
                 rules.removeRequest(request)
+                KidFunStore.shared.recordRequest(approved: true)
             }
             if let tile { addTile(tile) }
         case .denyRequest(let id):
             if let request = rules.data.requests.first(where: { $0.id == id }) {
                 rules.removeRequest(request)
+                KidFunStore.shared.recordRequest(approved: false)
             }
         case .addTile(let tile):
             addTile(tile)
@@ -342,6 +348,8 @@ final class PyllotLinkAgent: ObservableObject {
             if !trimmed.isEmpty { _ = PyllKeychain.save(trimmed) }
         case .setParentPIN(let pin):
             if pin.count >= 4, pin.allSatisfy(\.isNumber) { ParentPINStore.save(pin) }
+        case .setSchedule, .addChore, .removeChore, .approveChore, .declineChore, .ping, .pauseNow, .resume, .customize:
+            KidFunStore.shared.apply(command.action, from: command.parentName, rules: rules, launcher: launcher)
         case .unlink:
             hub.removePairing(peerID: command.parentID)
             lastSent[command.parentID] = nil

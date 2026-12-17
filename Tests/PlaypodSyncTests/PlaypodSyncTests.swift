@@ -393,3 +393,49 @@ final class RelayLoopbackTests: XCTestCase {
         XCTAssertNil(RelayClient.validatedURL("not a url"))
     }
 }
+
+final class ParentFeatureTests: XCTestCase {
+    private func date(weekday: Int, hour: Int, minute: Int = 0) -> Date {
+        // 2026-12-13 is a Sunday (weekday 1).
+        var c = DateComponents(year: 2026, month: 12, day: 12 + weekday, hour: hour, minute: minute)
+        c.calendar = Calendar(identifier: .gregorian)
+        return c.date!
+    }
+
+    func testOvernightDowntime() {
+        var slots = DowntimeSlot.defaults()
+        slots[1].enabled = true  // Monday 20:00 → 07:00
+        let cal = Calendar(identifier: .gregorian)
+        XCTAssertTrue(DowntimeSlot.isActive(slots, at: date(weekday: 2, hour: 21), calendar: cal))
+        XCTAssertTrue(DowntimeSlot.isActive(slots, at: date(weekday: 3, hour: 6), calendar: cal), "Monday night runs into Tuesday morning")
+        XCTAssertFalse(DowntimeSlot.isActive(slots, at: date(weekday: 3, hour: 8), calendar: cal))
+        XCTAssertFalse(DowntimeSlot.isActive(slots, at: date(weekday: 2, hour: 19), calendar: cal))
+    }
+
+    func testParentFeatureCommandsSurviveSealing() throws {
+        let secret = SyncSecret.generate()
+        let custom = KidCustomization(kidName: "Maya", ageGroup: "kids", themeColor: "purple", tileOrder: [UUID()], hiddenTiles: [],
+                                      favoriteSubjects: ["Space"], readingLevel: "Early reader", welcomeMessage: "Hi!",
+                                      liquidGlass: true, stickers: true, doodle: false, boredom: true, windDown: true)
+        let actions: [ParentAction] = [.customize(custom), .addChore(LinkedChore(title: "Feed the cat", minutes: 10)),
+                                       .ping(kind: "dinner", message: "Dinner!"), .pauseNow(minutes: 0), .resume,
+                                       .setSchedule(DowntimeSlot.defaults())]
+        let commands = actions.map { ParentCommand(deviceID: "kid", parentID: "p", parentName: "Mom", action: $0, sent: fixedDate) }
+        let env = SyncEnvelope(id: UUID(), sender: "p", role: .parent, sent: fixedDate, payload: SyncPayload(commands: commands))
+        let opened = try SyncCodec.open(try SyncCodec.seal(env, secret: secret), secret: secret, from: .parent)
+        XCTAssertEqual(opened.payload.commands?.map(\.action), actions)
+    }
+
+    func testSnapshotExtrasRoundTripAndOldSnapshotsDecode() throws {
+        var snap = KidSnapshot(deviceID: "kid", kidName: "Maya", ageGroup: "kids")
+        snap.updated = fixedDate
+        snap.editExtras { $0.streak = 4; $0.chores = [LinkedChore(title: "Bed", minutes: 5, state: "done")] }
+        let back = try JSONDecoder().decode(KidSnapshot.self, from: JSONEncoder().encode(snap))
+        XCTAssertEqual(back, snap)
+        // A snapshot saved before extras existed still decodes.
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(KidSnapshot(deviceID: "k", kidName: "L", ageGroup: "kids"))) as! [String: Any]
+        json["extras"] = nil
+        let old = try JSONDecoder().decode(KidSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(old.extras)
+    }
+}

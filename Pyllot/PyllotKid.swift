@@ -61,6 +61,7 @@ struct KidDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let s = kid.snapshot {
+                        ParentQuickActionsCard(kid: kid, snapshot: s, path: $path)
                         requestsCard(s).id("requests")
                         screenTimeCard(s)
                         appsCard(s)
