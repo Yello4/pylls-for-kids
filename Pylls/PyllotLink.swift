@@ -58,8 +58,9 @@ final class PyllotLinkAgent: ObservableObject {
         if let saved = defaults.string(forKey: Self.codeKey) {
             code = saved
         } else {
-            code = PairingInvite.newCode()
-            defaults.set(code, forKey: Self.codeKey)
+            let fresh = PairingInvite.newCode()
+            code = fresh
+            defaults.set(fresh, forKey: Self.codeKey)
         }
         if let raw = defaults.data(forKey: Self.appliedKey), let saved = try? JSONDecoder().decode(MessageDeduper.self, from: raw) {
             applied = saved
