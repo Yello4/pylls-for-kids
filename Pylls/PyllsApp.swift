@@ -8,6 +8,7 @@ struct PyllsApp: App {
 #endif
     @StateObject private var appModel = AppModel()
     @StateObject private var launcher = LauncherStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
 #if DEBUG
@@ -24,6 +25,10 @@ struct PyllsApp: App {
                 .environmentObject(appModel)
                 .environmentObject(launcher)
                 .onAppear { PyllotLinkAgent.shared.start(launcher: launcher) }
+                .onChange(of: scenePhase) { phase in
+                    // Poll the relay as soon as Pylls comes back to the foreground.
+                    if phase == .active { PyllotLinkAgent.shared.sync() }
+                }
 #if os(macOS)
                 .frame(minWidth: 520, minHeight: 760)
                 .sheet(isPresented: $kidLock.quitGatePresented) {
@@ -123,6 +128,15 @@ enum DebugLaunch {
     static var grownUpsHoliday: Bool {
 #if DEBUG
         UserDefaults.standard.bool(forKey: "PyllsScreenshotGrownUpsHoliday")
+#else
+        false
+#endif
+    }
+
+    /// `-PyllsScreenshotGrownUpsPyllot YES` scrolls Grown-ups to its Pyllot (sync) section.
+    static var grownUpsPyllot: Bool {
+#if DEBUG
+        UserDefaults.standard.bool(forKey: "PyllsScreenshotGrownUpsPyllot")
 #else
         false
 #endif

@@ -16,5 +16,11 @@
     <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Pyllot finds your kid’s Pylls on your Wi-Fi to pair with the 6-digit code and sync screen time, requests, and settings directly.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_playpod-sync._tcp</string>
+        <string>_playpod-sync._udp</string>
+    </array>
 </dict>
 </plist>

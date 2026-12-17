@@ -24,6 +24,23 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Sync unit tests (encryption, dedupe, relay loopback against a mock; no network)
+        run: |
+          set -o pipefail
+          xcodebuild -project Pylls.xcodeproj -scheme PlaypodSyncTests \
+            -destination "platform=macOS" \
+            -derivedDataPath build-tests \
+            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            test 2>&1 | tee test-output.log | grep -E "Test (Case|Suite)|error:|failed|passed|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test-output.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Sync-unit-tests-log
+          path: test-output.log
+          if-no-files-found: ignore
+
       - name: Compile Pylls iOS too (branch builds only; checks the shared link code)
         if: github.ref != 'refs/heads/main'
         run: |
@@ -131,7 +148,7 @@ jobs:
             local name="$1"; shift
             echo "::group::shot $name ($(date -u +%T))"
             t 120 xcrun simctl terminate "$UDID" com.yello4.pyllot || true
-            t 300 xcrun simctl launch "$UDID" com.yello4.pyllot -PyllotSample YES "$@" || echo "launch failed or timed out: $name"
+            t 300 xcrun simctl launch "$UDID" com.yello4.pyllot -PyllotSample YES -PlaypodLocalOff YES -PlaypodRelayOff YES "$@" || echo "launch failed or timed out: $name"
             sleep "${SHOT_WAIT:-8}"
             t 600 xcrun simctl io "$UDID" screenshot "screenshots/pyllot-$name.png" || echo "screenshot failed or timed out: $name"
             echo "::endgroup::"
@@ -142,6 +159,18 @@ jobs:
           SHOT_WAIT=10 shot 04-kid-settings -PyllotScreen kid-settings -PyllotKid 1
           shot 05-pair -PyllotScreen pair
           shot 06-settings -PyllotScreen settings
+          # Sync status from a real (not sample) launch with nothing paired. The local link and the
+          # relay are switched off so CI never reaches ntfy.sh or the runner's network.
+          echo "::group::shot 07-sync-status ($(date -u +%T))"
+          t 120 xcrun simctl terminate "$UDID" com.yello4.pyllot || true
+          t 300 xcrun simctl launch "$UDID" com.yello4.pyllot -PlaypodLocalOff YES -PlaypodRelayOff YES -PyllotScreen settings || echo "launch failed or timed out: 07-sync-status"
+          sleep 8
+          t 600 xcrun simctl io "$UDID" screenshot "screenshots/pyllot-07-sync-status.png" || echo "screenshot failed or timed out: 07-sync-status"
+          t 120 xcrun simctl terminate "$UDID" com.yello4.pyllot || true
+          t 300 xcrun simctl launch "$UDID" com.yello4.pyllot -PlaypodLocalOff YES -PlaypodRelayOff YES || echo "launch failed or timed out: 08-home-status"
+          sleep 8
+          t 600 xcrun simctl io "$UDID" screenshot "screenshots/pyllot-08-home-status.png" || echo "screenshot failed or timed out: 08-home-status"
+          echo "::endgroup::"
           ls -la screenshots
 
       - uses: actions/upload-artifact@v4

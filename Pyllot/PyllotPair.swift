@@ -11,6 +11,7 @@ struct PairKidView: View {
     @State private var code = ""
     @State private var error: String?
     @State private var scanning = false
+    @State private var working = false
 
     var body: some View {
         ScrollView {
@@ -51,22 +52,26 @@ struct PairKidView: View {
                     Button {
                         pair(code)
                     } label: {
-                        Text("Pair").frame(maxWidth: .infinity)
+                        HStack(spacing: 10) {
+                            if store.pairingInProgress {
+                                ProgressView().tint(.white)
+                            }
+                            Text(store.pairingInProgress ? "Looking for Pylls…" : "Pair")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PillButtonStyle())
-                    .disabled(code.filter(\.isNumber).count != 6 && PairingInvite.parse(code) == nil)
+                    .disabled(working || (code.filter(\.isNumber).count != 6 && PairingInvite.parse(code) == nil))
                     if let error {
                         Text(error).font(.footnote).foregroundStyle(PyllotTheme.red)
                     }
                 }
 
-                if !store.transport.reachesOtherDevices {
-                    Text("For now, pairing works with Pylls on this same device. Pairing a phone with a kid’s iPad needs iCloud sync, which isn’t set up yet.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-                }
+                Text("The QR code works anywhere. The 6-digit code works when this device and the kid’s device are on the same Wi-Fi with Grown-ups → Pyllot open. After pairing, Pyllot syncs on Wi-Fi or, away from home, through an end-to-end encrypted internet relay.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 30)
@@ -87,13 +92,19 @@ struct PairKidView: View {
     }
 
     private func pair(_ text: String) {
-        do {
-            let kid = try store.pair(using: text)
-            error = nil
-            code = ""
-            path = [.kid(kid.deviceID)]
-        } catch let e {
-            error = e.localizedDescription
+        guard !working else { return }
+        working = true
+        error = nil
+        Task {
+            do {
+                let kid = try await store.pair(using: text)
+                error = nil
+                code = ""
+                path = [.kid(kid.deviceID)]
+            } catch let e {
+                error = e.localizedDescription
+            }
+            working = false
         }
     }
 }

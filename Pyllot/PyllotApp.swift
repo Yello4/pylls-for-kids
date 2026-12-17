@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct PyllotApp: App {
     @StateObject private var store = PyllotStore.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,10 @@ struct PyllotApp: App {
                 .onAppear {
                     store.start()
                     if !PyllotDebug.sample { PyllotStore.requestNotificationPermission() }
+                }
+                .onChange(of: scenePhase) { phase in
+                    // Check for news from Pylls as soon as Pyllot comes to the foreground.
+                    if phase == .active { store.sync() }
                 }
 #if os(macOS)
                 .frame(minWidth: 520, minHeight: 720)

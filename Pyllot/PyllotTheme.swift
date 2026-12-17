@@ -201,6 +201,14 @@ extension View {
 #endif
     }
 
+    @ViewBuilder func pyllotURLField() -> some View {
+#if os(iOS)
+        self.textInputAutocapitalization(.never).keyboardType(.URL)
+#else
+        self
+#endif
+    }
+
     @ViewBuilder func pyllotNumberPad() -> some View {
 #if os(iOS)
         self.keyboardType(.numberPad)

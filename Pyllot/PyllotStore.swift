@@ -29,11 +29,16 @@ final class PyllotStore: ObservableObject {
     @Published private(set) var kids: [PairedKid] = []
     @Published private(set) var lastSync: Date?
     @Published var lastError: String?
+    @Published private(set) var pairingInProgress = false
 
     let parentID: String
-    var transport: PlaypodLinkTransport = PlaypodLink.transport
+    /// Sync to the kids' Pylls: same Wi-Fi first, then the internet relay. See Shared/PlaypodSync.
+    let hub: SyncHub
     private var timer: Timer?
-    /// Debug sample data (CI screenshots): don't touch the mailbox.
+    private var syncing = false
+    /// Resend schedule for unacknowledged commands and hellos: key → (tries, last try).
+    private var retries: [String: (count: Int, last: Date)] = [:]
+    /// Debug sample data (CI screenshots): no syncing.
     private(set) var isSample = false
 
     var parentName: String {
@@ -43,15 +48,20 @@ final class PyllotStore: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        if let id = d.string(forKey: Self.parentIDKey) {
-            parentID = id
+        let id: String
+        if let saved = d.string(forKey: Self.parentIDKey) {
+            id = saved
         } else {
-            parentID = UUID().uuidString
-            d.set(parentID, forKey: Self.parentIDKey)
+            id = UUID().uuidString
+            d.set(id, forKey: Self.parentIDKey)
         }
+        parentID = id
+        hub = SyncHub(role: .parent, selfID: id, account: "pyllot")
         if let raw = d.data(forKey: Self.kidsKey), let saved = try? JSONDecoder().decode([PairedKid].self, from: raw) {
             kids = saved
         }
+        hub.onEnvelope = { [weak self] envelope, pairing, _ in self?.handle(envelope, pairing: pairing) }
+        hub.onLocalPeerReady = { [weak self] _ in self?.sync() }
         if PyllotDebug.sample { loadSample() }
     }
 
@@ -62,10 +72,26 @@ final class PyllotStore: ObservableObject {
 
     func kid(_ deviceID: String) -> PairedKid? { kids.first { $0.deviceID == deviceID } }
 
+    // MARK: Status
+
+    /// "Connected on Wi-Fi" / "Connected over internet" / "Waiting for kid’s device".
+    var statusText: String {
+        isSample ? "Sample kids · not syncing" : hub.status().text(for: .parent)
+    }
+
+    var status: SyncStatus { isSample ? .waiting : hub.status() }
+
+    func statusText(for kid: PairedKid) -> String {
+        if isSample { return "Sample" }
+        if hub.pairing(kid.deviceID) == nil { return "Pair again to sync (older pairing)" }
+        return hub.status(for: kid.deviceID).text(for: .parent)
+    }
+
     // MARK: Sync
 
     func start() {
         guard timer == nil else { return }
+        if !isSample { hub.start() }
         sync()
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
             Task { @MainActor in PyllotStore.shared.sync() }
@@ -74,55 +100,114 @@ final class PyllotStore: ObservableObject {
 
     func sync() {
         guard !isSample else { lastSync = Date(); return }
-        do {
-            for i in kids.indices {
-                let id = kids[i].deviceID
-                if let snap = try transport.snapshot(for: id) {
-                    announceNewRequests(snap, kidIndex: i)
-                    kids[i].snapshot = snap
-                    kids[i].name = snap.kidName
-                }
-                // Anything Pylls has picked up is gone from the mailbox.
-                let pending = Set(try transport.pendingCommands(for: id).map(\.id))
-                kids[i].outbox.removeAll { !pending.contains($0.id) }
+        Task { await syncNow() }
+    }
+
+    private func syncNow() async {
+        guard !syncing else { return }
+        syncing = true
+        defer { syncing = false }
+        await hub.pollRelay()
+        let now = Date()
+        for kid in kids where hub.pairing(kid.deviceID) != nil {
+            var payload = SyncPayload()
+            let helloKey = "hello:" + kid.deviceID
+            if kid.snapshot == nil, retryDue(helloKey, now: now) {
+                payload.hello = ParentLink(parentID: parentID, parentName: parentName, deviceID: kid.deviceID)
             }
-            lastSync = Date()
-            lastError = nil
-            save()
-        } catch {
-            lastError = error.localizedDescription
+            let local = hub.isLocal(kid.deviceID)
+            let due = kid.outbox.filter { local ? retryDue("cmd-local:" + $0.id.uuidString, now: now, base: 30) : retryDue("cmd:" + $0.id.uuidString, now: now) }
+            if !due.isEmpty { payload.commands = due }
+            guard !payload.isEmpty else { continue }
+            if let via = await hub.send(payload, to: kid.deviceID) {
+                if payload.hello != nil { markTried(helloKey, now: now) }
+                for c in due { markTried((via == .wifi ? "cmd-local:" : "cmd:") + c.id.uuidString, now: now) }
+            }
         }
+        lastSync = Date()
+        lastError = hub.relayError
+        save()
+    }
+
+    /// Resends back off: 5, 15, 30, then every 60 minutes (relay messages wait 12 h on ntfy.sh,
+    /// so the first one is usually enough). On Wi-Fi, every `base` seconds.
+    private func retryDue(_ key: String, now: Date, base: TimeInterval? = nil) -> Bool {
+        guard let r = retries[key] else { return true }
+        let wait: TimeInterval
+        if let base { wait = base } else { wait = [5.0, 15.0, 30.0, 60.0][min(max(r.count - 1, 0), 3)] * 60 }
+        return now.timeIntervalSince(r.last) >= wait
+    }
+
+    private func markTried(_ key: String, now: Date) {
+        retries[key] = ((retries[key]?.count ?? 0) + 1, now)
+    }
+
+    private func handle(_ envelope: SyncEnvelope, pairing: SyncPairing?) {
+        guard let pairing, let i = kids.firstIndex(where: { $0.deviceID == pairing.peerID }) else { return }
+        if envelope.payload.unlink == true {
+            // Unlinked in Pylls.
+            kids.remove(at: i)
+            hub.removePairing(peerID: pairing.peerID)
+            save()
+            return
+        }
+        if let acks = envelope.payload.acks, !acks.isEmpty {
+            kids[i].outbox.removeAll { acks.contains($0.id) }
+            for id in acks {
+                retries["cmd:" + id.uuidString] = nil
+                retries["cmd-local:" + id.uuidString] = nil
+            }
+        }
+        if var snap = envelope.payload.snapshot, snap.deviceID == pairing.peerID {
+            announceNewRequests(snap, kidIndex: i)
+            // Changes still on their way keep showing until Pylls has applied them.
+            for command in kids[i].outbox { Self.preview(command.action, on: &snap) }
+            kids[i].snapshot = snap
+            kids[i].name = snap.kidName
+            hub.rename(peerID: pairing.peerID, to: snap.kidName)
+            retries["hello:" + pairing.peerID] = nil
+        }
+        save()
     }
 
     // MARK: Pairing
 
-    /// Pairs with a scanned/pasted link or a typed 6-digit code.
-    func pair(using text: String) throws -> PairedKid {
+    /// Pairs with a scanned/pasted QR link (works anywhere) or a typed 6-digit code
+    /// (exchanged over the same Wi-Fi, see `CodePairing`).
+    func pair(using text: String) async throws -> PairedKid {
         let invite: PairingInvite
         if let parsed = PairingInvite.parse(text) {
+            guard parsed.secret != nil else { throw PlaypodLinkError.oldPylls }
             invite = parsed
-        } else if let found = try transport.findInvite(code: text) {
-            invite = found
         } else {
-            throw PlaypodLinkError.badCode
+            pairingInProgress = true
+            defer { pairingInProgress = false }
+            invite = try await hub.pairWithCode(text)
         }
-        try transport.recordLink(ParentLink(parentID: parentID, parentName: parentName, deviceID: invite.deviceID))
-        var kid = PairedKid(deviceID: invite.deviceID, name: invite.kidName)
-        kid.snapshot = try? transport.snapshot(for: invite.deviceID)
+        guard let secret = invite.secret else { throw PlaypodLinkError.oldPylls }
+        hub.addPairing(SyncPairing(peerID: invite.deviceID, peerName: invite.kidName, secret: secret))
+        let kid = PairedKid(deviceID: invite.deviceID, name: invite.kidName)
         if let i = kids.firstIndex(where: { $0.deviceID == kid.deviceID }) {
             kids[i].name = kid.name
-            kids[i].snapshot = kid.snapshot ?? kids[i].snapshot
+            kids[i].outbox = []
         } else {
             kids.append(kid)
         }
         save()
-        return kid
+        // Tell Pylls who paired; it answers with its first snapshot.
+        retries["hello:" + invite.deviceID] = nil
+        let hello = SyncPayload(hello: ParentLink(parentID: parentID, parentName: parentName, deviceID: invite.deviceID))
+        if await hub.send(hello, to: invite.deviceID) != nil { markTried("hello:" + invite.deviceID, now: Date()) }
+        return kids.first { $0.deviceID == invite.deviceID } ?? kid
     }
 
     func unlink(_ kid: PairedKid) {
         if !isSample {
-            try? transport.send(ParentCommand(deviceID: kid.deviceID, parentID: parentID, parentName: parentName, action: .unlink))
-            try? transport.removeLink(parentID: parentID, deviceID: kid.deviceID)
+            let id = kid.deviceID
+            Task {
+                await hub.send(SyncPayload(unlink: true), to: id)
+                hub.removePairing(peerID: id)
+            }
         }
         kids.removeAll { $0.deviceID == kid.deviceID }
         save()
@@ -135,12 +220,15 @@ final class PyllotStore: ObservableObject {
         guard let i = kids.firstIndex(where: { $0.deviceID == deviceID }) else { return }
         let command = ParentCommand(deviceID: deviceID, parentID: parentID, parentName: parentName, action: action)
         if !isSample {
-            do {
-                try transport.send(command)
-                kids[i].outbox.append(command)
-            } catch {
-                lastError = error.localizedDescription
+            guard hub.pairing(deviceID) != nil else {
+                lastError = "Pair \(kids[i].name) again to send changes."
                 return
+            }
+            kids[i].outbox.append(command)
+            Task {
+                if let via = await hub.send(SyncPayload(commands: [command]), to: deviceID) {
+                    markTried((via == .wifi ? "cmd-local:" : "cmd:") + command.id.uuidString, now: Date())
+                }
             }
         }
         if var snap = kids[i].snapshot {

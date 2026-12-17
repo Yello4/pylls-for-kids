@@ -387,6 +387,7 @@ struct GrownUpsView: View {
             SiblingGrownUpsSection()
 
             PyllotLinkSection()
+                .id("pylls-pyllot")
             }
 
             Section("How shortcuts work") {
@@ -408,6 +409,13 @@ struct GrownUpsView: View {
             }
         }
         .onAppear {
+            if DebugLaunch.grownUpsPyllot {
+                Task {
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    withAnimation { scrollProxy.scrollTo("pylls-pyllot", anchor: .top) }
+                }
+                return
+            }
             guard DebugLaunch.grownUpsHoliday else { return }
             Task {
                 try? await Task.sleep(nanoseconds: 800_000_000)

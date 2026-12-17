@@ -109,7 +109,7 @@ jobs:
             local name="$1"; shift
             echo "::group::shot $name ($(date -u +%T))"
             t 120 xcrun simctl terminate "$UDID" com.yello4.pylls || true
-            t 300 xcrun simctl launch "$UDID" com.yello4.pylls "$@" || echo "launch failed or timed out: $name"
+            t 300 xcrun simctl launch "$UDID" com.yello4.pylls -PlaypodLocalOff YES -PlaypodRelayOff YES "$@" || echo "launch failed or timed out: $name"
             sleep "${SHOT_WAIT:-8}"
             t 600 xcrun simctl io "$UDID" screenshot "screenshots/$name.png" || echo "screenshot failed or timed out: $name"
             echo "::endgroup::"
@@ -149,6 +149,8 @@ jobs:
           SHOT_WAIT=12 shot 09-sibling-math -PyllsAgeGroup tweens -PyllsStartScreen sibling
           SHOT_WAIT=10 shot 10-movies -PyllsAgeGroup kids -PyllsStartScreen watch -PyllsScreenshotMovies YES
           shot 11-startup -PyllsAgeGroup kids -PyllsScreenshotStartup YES
+          # Grown-ups → Pyllot: pairing QR/code, sync status line, internet sync switch.
+          SHOT_WAIT=12 shot 13-pyllot-sync -PyllsAgeGroup kids -PyllsStartScreen grownups -PyllsScreenshotUnlocked YES -PyllsScreenshotGrownUpsPyllot YES
           # Santa Tracker tile (noradsanta.org) on the Games screen while the holiday theme is on.
           shot 12-norad-games -PyllsAgeGroup kids -PyllsStartScreen games -PyllsForceHoliday YES
           shot 12-norad-games-tweens -PyllsAgeGroup tweens -PyllsStartScreen games -PyllsForceHoliday YES

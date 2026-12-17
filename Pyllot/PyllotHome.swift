@@ -20,7 +20,7 @@ struct PyllotHomeView: View {
                 } else {
                     ForEach(store.kids) { kid in
                         Button { path.append(.kid(kid.deviceID)) } label: {
-                            KidCard(kid: kid)
+                            KidCard(kid: kid, syncLine: store.statusText(for: kid))
                         }
                         .buttonStyle(.plain)
                     }
@@ -119,12 +119,13 @@ struct PyllotHomeView: View {
     }
 
     private var syncFooter: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 6) {
+            SyncStatusPill(status: store.status, text: store.statusText)
             if let error = store.lastError {
                 Text(error).font(.footnote).foregroundStyle(PyllotTheme.red)
             }
             if let last = store.lastSync {
-                Text("Updated \(last.formatted(date: .omitted, time: .shortened)) · \(store.transport.name)")
+                Text("Checked \(last.formatted(date: .omitted, time: .shortened))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -133,8 +134,34 @@ struct PyllotHomeView: View {
     }
 }
 
+/// "Connected on Wi-Fi" / "Connected over internet" / "Waiting for kid’s device".
+struct SyncStatusPill: View {
+    let status: SyncStatus
+    let text: String
+
+    private var connected: Bool { status == .wifi || status == .internet }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(connected ? PyllotTheme.green : PyllotTheme.orange)
+                .frame(width: 10, height: 10)
+            Text(text)
+                .font(PyllotTheme.rounded(14, .bold))
+                .foregroundStyle(PyllotTheme.ink)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.white, in: Capsule())
+        .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sync: \(text)")
+    }
+}
+
 struct KidCard: View {
     let kid: PairedKid
+    var syncLine: String? = nil
 
     var body: some View {
         let snap = kid.snapshot
@@ -169,6 +196,11 @@ struct KidCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let syncLine {
+                    Text(syncLine)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 4)
             if let count = snap?.requests.count, count > 0 {
@@ -199,6 +231,9 @@ struct PyllotSettingsView: View {
     @EnvironmentObject private var store: PyllotStore
     @AppStorage(PyllotStore.parentNameKey) private var parentName = ""
     @AppStorage(PyllotStore.notificationsKey) private var notifications = true
+    @AppStorage(PlaypodSyncSettings.relayURLKey) private var relayURL = RelayClient.defaultBaseURL
+    @State private var relayDraft = ""
+    @State private var relayMessage: String?
 
     var body: some View {
         Form {
@@ -218,14 +253,39 @@ struct PyllotSettingsView: View {
                 Text("Pyllot tells you when a kid asks for an app, more time, or a website.")
             }
             Section {
-                LabeledContent("Sync", value: store.transport.name)
-                Text(store.transport.reachesOtherDevices
-                     ? "Pylls on this Mac and Pyllot share a folder, so changes go through within a minute."
-                     : "Phone-to-iPad sync needs iCloud, which isn’t set up yet. For now Pyllot pairs only with Pylls on the same device.")
+                HStack {
+                    Text("Status")
+                    Spacer()
+                    SyncStatusPill(status: store.status, text: store.statusText)
+                }
+                ForEach(store.kids) { kid in
+                    LabeledContent(kid.name, value: store.statusText(for: kid))
+                }
+                Text("On the same Wi-Fi, Pyllot talks to Pylls directly. Away from home it uses an internet relay (\(PlaypodSyncSettings.relayBaseURL.host ?? "ntfy.sh")), a public server that only passes along end-to-end encrypted messages; it can see when messages are sent, not what’s in them. No account needed.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Pairing")
+                Text("Sync")
+            }
+            Section {
+                TextField(RelayClient.defaultBaseURL, text: $relayDraft)
+                    .autocorrectionDisabled()
+                    .pyllotURLField()
+                Button("Save relay address") {
+                    if RelayClient.validatedURL(relayDraft) != nil {
+                        relayURL = relayDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        relayMessage = "Saved. Use the same address in Pylls (Grown-ups → Pyllot → Relay server)."
+                    } else {
+                        relayMessage = "Use an https:// address, e.g. https://ntfy.sh"
+                    }
+                }
+                if let relayMessage {
+                    Text(relayMessage).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Relay server")
+            } footer: {
+                Text("ntfy.sh by default. You can run your own ntfy server and enter its address here and in Pylls.")
             }
             Section {
                 LabeledContent("App", value: "Pyllot by Playpod")
@@ -236,5 +296,6 @@ struct PyllotSettingsView: View {
         }
         .navigationTitle("Settings")
         .pyllotInlineTitle()
+        .onAppear { relayDraft = relayURL }
     }
 }

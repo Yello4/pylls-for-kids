@@ -73,6 +73,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: ""
         ENABLE_HARDENED_RUNTIME: NO
+  PlaypodSyncTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/PlaypodSyncTests
+      - path: Shared/PlaypodSync/SyncCore.swift
+      - path: Shared/PlaypodLink.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yello4.playpod.synctests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: ""
+        ENABLE_HARDENED_RUNTIME: NO
 schemes:
   Pylls:
     build:
@@ -90,3 +103,10 @@ schemes:
     build:
       targets:
         PyllotMac: all
+  PlaypodSyncTests:
+    build:
+      targets:
+        PlaypodSyncTests: all
+    test:
+      targets:
+        - PlaypodSyncTests
