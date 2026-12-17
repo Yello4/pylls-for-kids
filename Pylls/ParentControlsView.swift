@@ -385,6 +385,8 @@ struct GrownUpsView: View {
             }
 
             SiblingGrownUpsSection()
+
+            PyllotLinkSection()
             }
 
             Section("How shortcuts work") {

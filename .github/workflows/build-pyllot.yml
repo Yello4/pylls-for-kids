@@ -1,0 +1,152 @@
+name: Build Pyllot (parent app)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, pyllot]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Compile Pylls iOS too (branch builds only; checks the shared link code)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -o pipefail
+          xcodebuild -project Pylls.xcodeproj -scheme Pylls \
+            -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build-pylls \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Compile Pylls macOS too (branch builds only)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -o pipefail
+          xcodebuild -project Pylls.xcodeproj -scheme PyllsMac \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath build-pylls \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Build Pyllot iOS (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project Pylls.xcodeproj -scheme Pyllot \
+            -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Pyllot.ipa
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/Pyllot.app
+          test -d "$APP"
+          rm -rf Payload && mkdir -p Payload
+          ditto "$APP" Payload/Pyllot.app
+          zip -qr Pyllot.ipa Payload
+          test -s Pyllot.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pyllot-ipa
+          path: Pyllot.ipa
+          if-no-files-found: error
+
+      - name: Build Pyllot macOS (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project Pylls.xcodeproj -scheme PyllotMac \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Pyllot macOS app
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release/Pyllot.app
+          test -d "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Pyllot-macOS.zip
+          test -s Pyllot-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pyllot-macOS
+          path: Pyllot-macOS.zip
+          if-no-files-found: error
+
+      - name: Build Pyllot for Simulator (screenshots)
+        id: simbuild
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild -project Pylls.xcodeproj -scheme Pyllot \
+            -configuration Debug -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Take Pyllot Simulator screenshots (sample data)
+        if: steps.simbuild.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          # Every simctl call gets a time limit so one hung call can't stall the job.
+          t() { local secs="$1"; shift; perl -e 'alarm shift @ARGV; exec @ARGV or die $!' "$secs" "$@"; }
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
+          pick = [d for d in devices if d["name"] == "iPhone 16"] or [d for d in devices if d["name"].startswith("iPhone")]
+          print(pick[-1]["udid"])')
+          echo "Using simulator $UDID"
+          t 600 xcrun simctl boot "$UDID" || true
+          t 900 xcrun simctl bootstatus "$UDID" -b
+          t 120 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          t 600 xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/Pyllot.app
+          shot() {
+            local name="$1"; shift
+            echo "::group::shot $name ($(date -u +%T))"
+            t 120 xcrun simctl terminate "$UDID" com.yello4.pyllot || true
+            t 300 xcrun simctl launch "$UDID" com.yello4.pyllot -PyllotSample YES "$@" || echo "launch failed or timed out: $name"
+            sleep "${SHOT_WAIT:-8}"
+            t 600 xcrun simctl io "$UDID" screenshot "screenshots/pyllot-$name.png" || echo "screenshot failed or timed out: $name"
+            echo "::endgroup::"
+          }
+          shot 01-home
+          shot 02-kid -PyllotScreen kid -PyllotKid 0
+          shot 03-kid-tweens -PyllotScreen kid -PyllotKid 1
+          SHOT_WAIT=10 shot 04-kid-settings -PyllotScreen kid-settings -PyllotKid 1
+          shot 05-pair -PyllotScreen pair
+          shot 06-settings -PyllotScreen settings
+          ls -la screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pyllot-screenshots
+          path: screenshots/*.png
+          if-no-files-found: warn

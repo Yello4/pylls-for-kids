@@ -1,0 +1,58 @@
+import SwiftUI
+
+@main
+struct PyllotApp: App {
+    @StateObject private var store = PyllotStore.shared
+
+    var body: some Scene {
+        WindowGroup {
+            PyllotRootView()
+                .environmentObject(store)
+                .tint(PyllotTheme.band)
+                .onAppear {
+                    store.start()
+                    if !PyllotDebug.sample { PyllotStore.requestNotificationPermission() }
+                }
+#if os(macOS)
+                .frame(minWidth: 520, minHeight: 720)
+#endif
+        }
+    }
+}
+
+enum PyllotRoute: Hashable {
+    case kid(String)
+    case pair
+    case settings
+}
+
+struct PyllotRootView: View {
+    @EnvironmentObject private var store: PyllotStore
+    @State private var path: [PyllotRoute] = PyllotRootView.debugPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            PyllotHomeView(path: $path)
+                .navigationDestination(for: PyllotRoute.self) { route in
+                    switch route {
+                    case .kid(let id): KidDetailView(deviceID: id, path: $path)
+                    case .pair: PairKidView(path: $path)
+                    case .settings: PyllotSettingsView()
+                    }
+                }
+        }
+    }
+
+    @MainActor static func debugPath() -> [PyllotRoute] {
+        guard let screen = PyllotDebug.screen else { return [] }
+        let kids = PyllotStore.shared.kids
+        let index = min(max(0, PyllotDebug.kidIndex), max(0, kids.count - 1))
+        switch screen {
+        case "kid", "requests", "kid-settings":
+            return kids.isEmpty ? [] : [.kid(kids[index].deviceID)]
+        case "pair": return [.pair]
+        case "settings": return [.settings]
+        default: return []
+        }
+    }
+}

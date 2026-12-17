@@ -23,6 +23,7 @@ struct PyllsApp: App {
             RootView()
                 .environmentObject(appModel)
                 .environmentObject(launcher)
+                .onAppear { PyllotLinkAgent.shared.start(launcher: launcher) }
 #if os(macOS)
                 .frame(minWidth: 520, minHeight: 760)
                 .sheet(isPresented: $kidLock.quitGatePresented) {
