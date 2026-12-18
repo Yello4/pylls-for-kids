@@ -19,7 +19,9 @@ struct AvatarConfig: Codable, Equatable {
     var glasses: Int = 0
     var accessory: Int = 0
 
+    /// Index 0 is Pyll's original blue (the default).
     static let colors: [Color] = [
+        PyllsTheme.pyllTop,
         Color(red: 0.98, green: 0.55, blue: 0.30), Color(red: 0.36, green: 0.62, blue: 0.98),
         Color(red: 0.40, green: 0.80, blue: 0.48), Color(red: 0.75, green: 0.48, blue: 0.95),
         Color(red: 0.98, green: 0.42, blue: 0.62), Color(red: 0.98, green: 0.80, blue: 0.25),
@@ -449,30 +451,26 @@ struct StickerArt: View {
 struct PyllAvatarView: View {
     let config: AvatarConfig
 
+    // Pyll is always the original blue pill with its two eyes; the avatar maker
+    // only adds accessories (and an optional color, "Original" first).
     var body: some View {
         GeometryReader { geo in
             let s = min(geo.size.width, geo.size.height)
-            let color = AvatarConfig.colors[config.color % AvatarConfig.colors.count]
-            ZStack {
-                // Body
-                Circle()
-                    .fill(LinearGradient(colors: [color.opacity(0.85), color], startPoint: .top, endPoint: .bottom))
-                    .frame(width: s * 0.78, height: s * 0.78)
-                    .offset(y: s * 0.08)
-                // Eyes
-                HStack(spacing: s * 0.14) {
-                    eye(s)
-                    eye(s)
-                }
-                .offset(y: s * 0.02)
-                // Smile
-                Path { p in
-                    p.addArc(center: CGPoint(x: s / 2, y: s * 0.56), radius: s * 0.1, startAngle: .degrees(20), endAngle: .degrees(160), clockwise: false)
-                }
-                .stroke(Color.black.opacity(0.75), style: StrokeStyle(lineWidth: s * 0.03, lineCap: .round))
-                glasses(s)
-                accessory(s, color: color)
-                hat(s)
+            let pw = s * 0.9, ph = s * 0.52
+            let left = (s - pw) / 2
+            let cy = s * 0.6
+            let eyeW = ph * 0.16, eyeGap = ph * 0.22
+            let e1 = left + ph * 0.5 + eyeW / 2
+            let e2 = e1 + eyeW + eyeGap
+            let eyeY = cy + ph * 0.06
+            ZStack(alignment: .topLeading) {
+                pill(pw: pw, ph: ph)
+                    .position(x: s / 2, y: cy)
+                Capsule().fill(Color.black).frame(width: eyeW, height: ph * 0.34).position(x: e1, y: eyeY)
+                Capsule().fill(Color.black).frame(width: eyeW, height: ph * 0.34).position(x: e2, y: eyeY)
+                glasses(ph).position(x: (e1 + e2) / 2, y: eyeY)
+                accessory(s, ph: ph, pw: pw, cy: cy).frame(width: s, height: s)
+                hat(ph).position(x: (e1 + e2) / 2, y: cy - ph * 0.62)
             }
             .frame(width: s, height: s)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -481,82 +479,83 @@ struct PyllAvatarView: View {
         .accessibilityLabel("Pyll avatar")
     }
 
-    private func eye(_ s: CGFloat) -> some View {
-        ZStack {
-            Circle().fill(Color.white).frame(width: s * 0.16, height: s * 0.16)
-            Circle().fill(Color.black.opacity(0.85)).frame(width: s * 0.08, height: s * 0.08).offset(x: s * 0.015)
+    @ViewBuilder private func pill(pw: CGFloat, ph: CGFloat) -> some View {
+        if config.color == 0 {
+            Capsule()
+                .fill(LinearGradient(colors: [PyllsTheme.pyllTop, PyllsTheme.pyllBottom], startPoint: .top, endPoint: .bottom))
+                .pyllTint()
+                .frame(width: pw, height: ph)
+        } else {
+            let c = AvatarConfig.colors[config.color % AvatarConfig.colors.count]
+            Capsule()
+                .fill(LinearGradient(colors: [c.opacity(0.85), c], startPoint: .top, endPoint: .bottom))
+                .frame(width: pw, height: ph)
         }
     }
 
-    @ViewBuilder private func glasses(_ s: CGFloat) -> some View {
+    @ViewBuilder private func glasses(_ h: CGFloat) -> some View {
         switch config.glasses {
         case 1:
-            HStack(spacing: s * 0.06) {
-                Circle().stroke(Color.black.opacity(0.8), lineWidth: s * 0.025).frame(width: s * 0.22, height: s * 0.22)
-                Circle().stroke(Color.black.opacity(0.8), lineWidth: s * 0.025).frame(width: s * 0.22, height: s * 0.22)
+            HStack(spacing: h * 0.04) {
+                Circle().stroke(Color.black.opacity(0.85), lineWidth: h * 0.05).frame(width: h * 0.4, height: h * 0.4)
+                Circle().stroke(Color.black.opacity(0.85), lineWidth: h * 0.05).frame(width: h * 0.4, height: h * 0.4)
             }
-            .offset(y: s * 0.02)
         case 2:
-            HStack(spacing: s * 0.03) {
-                RoundedRectangle(cornerRadius: s * 0.04).fill(Color.black.opacity(0.85)).frame(width: s * 0.25, height: s * 0.13)
-                RoundedRectangle(cornerRadius: s * 0.04).fill(Color.black.opacity(0.85)).frame(width: s * 0.25, height: s * 0.13)
+            HStack(spacing: h * 0.02) {
+                RoundedRectangle(cornerRadius: h * 0.08).fill(Color.black.opacity(0.9)).frame(width: h * 0.42, height: h * 0.26)
+                RoundedRectangle(cornerRadius: h * 0.08).fill(Color.black.opacity(0.9)).frame(width: h * 0.42, height: h * 0.26)
             }
-            .offset(y: s * 0.02)
         default:
             EmptyView()
         }
     }
 
-    @ViewBuilder private func hat(_ s: CGFloat) -> some View {
+    @ViewBuilder private func hat(_ h: CGFloat) -> some View {
         switch config.hat {
         case 1:
             PolygonShape(sides: 3)
                 .fill(LinearGradient(colors: [.pink, .orange], startPoint: .top, endPoint: .bottom))
-                .frame(width: s * 0.32, height: s * 0.32)
-                .overlay(Circle().fill(Color.yellow).frame(width: s * 0.08).offset(y: -s * 0.16))
-                .offset(y: -s * 0.36)
+                .frame(width: h * 0.7, height: h * 0.7)
+                .overlay(Circle().fill(Color.yellow).frame(width: h * 0.16).offset(y: -h * 0.35))
         case 2:
             Capsule()
                 .fill(Color(red: 0.2, green: 0.5, blue: 0.85))
-                .frame(width: s * 0.6, height: s * 0.24)
-                .overlay(Circle().fill(Color.white).frame(width: s * 0.1).offset(y: -s * 0.12))
-                .offset(y: -s * 0.28)
+                .frame(width: h * 1.0, height: h * 0.42)
+                .overlay(Circle().fill(Color.white).frame(width: h * 0.2).offset(y: -h * 0.22))
+                .offset(y: h * 0.14)
         case 3:
             StarShape(points: 5)
                 .fill(Color(red: 1, green: 0.8, blue: 0.15))
-                .frame(width: s * 0.34, height: s * 0.3)
-                .offset(y: -s * 0.34)
+                .frame(width: h * 0.7, height: h * 0.62)
         default:
             EmptyView()
         }
     }
 
-    @ViewBuilder private func accessory(_ s: CGFloat, color: Color) -> some View {
+    @ViewBuilder private func accessory(_ s: CGFloat, ph: CGFloat, pw: CGFloat, cy: CGFloat) -> some View {
+        let right = (s + pw) / 2
         switch config.accessory {
         case 1:
             HStack(spacing: 0) {
-                PolygonShape(sides: 3).rotation(.degrees(90)).fill(Color.pink).frame(width: s * 0.14, height: s * 0.14)
-                Circle().fill(Color.pink).frame(width: s * 0.06)
-                PolygonShape(sides: 3).rotation(.degrees(-90)).fill(Color.pink).frame(width: s * 0.14, height: s * 0.14)
+                PolygonShape(sides: 3).rotation(.degrees(90)).fill(Color.pink).frame(width: ph * 0.3, height: ph * 0.3)
+                Circle().fill(Color.pink).frame(width: ph * 0.13)
+                PolygonShape(sides: 3).rotation(.degrees(-90)).fill(Color.pink).frame(width: ph * 0.3, height: ph * 0.3)
             }
-            .offset(x: s * 0.24, y: -s * 0.22)
+            .position(x: right - ph * 0.55, y: cy - ph * 0.42)
         case 2:
             Capsule()
-                .fill(Color.red.opacity(0.85))
-                .frame(width: s * 0.62, height: s * 0.1)
-                .offset(y: s * 0.38)
+                .fill(Color.red.opacity(0.9))
+                .frame(width: pw * 0.5, height: ph * 0.2)
+                .position(x: s / 2, y: cy + ph * 0.44)
         case 3:
-            Path { p in
-                p.addArc(center: CGPoint(x: s / 2, y: s * 0.36), radius: s * 0.4, startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
-            }
-            .stroke(Color(white: 0.25), lineWidth: s * 0.05)
-            .overlay(
-                HStack(spacing: s * 0.72) {
-                    Capsule().fill(Color(white: 0.25)).frame(width: s * 0.1, height: s * 0.2)
-                    Capsule().fill(Color(white: 0.25)).frame(width: s * 0.1, height: s * 0.2)
+            ZStack {
+                Path { p in
+                    p.addArc(center: CGPoint(x: s / 2, y: cy), radius: pw * 0.5, startAngle: .degrees(195), endAngle: .degrees(345), clockwise: false)
                 }
-                .offset(y: s * 0.06)
-            )
+                .stroke(Color(white: 0.25), lineWidth: ph * 0.1)
+                Capsule().fill(Color(white: 0.25)).frame(width: ph * 0.2, height: ph * 0.5).position(x: (s - pw) / 2 + ph * 0.06, y: cy)
+                Capsule().fill(Color(white: 0.25)).frame(width: ph * 0.2, height: ph * 0.5).position(x: right - ph * 0.06, y: cy)
+            }
         default:
             EmptyView()
         }
@@ -782,7 +781,7 @@ struct AvatarMakerView: View {
                                 .shadow(color: .black.opacity(0.15), radius: 2)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Color \(i + 1)")
+                        .accessibilityLabel(i == 0 ? "Original blue" : "Color \(i + 1)")
                     }
                 }
                 picker("Hat", AvatarConfig.hats, a.hat) { var c = a; c.hat = $0; fun.setAvatar(c) }
